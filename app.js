@@ -190,7 +190,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.2.3 shared-first startup
+showPanel(sharedHomePanel); // v7.2.5 shared-first startup
 
 
 
@@ -408,8 +408,17 @@ function renderSharedLiveComparisons() {
       const leftName=sharedDisplayTeamName(a.team), rightName=sharedDisplayTeamName(b.team);
       const formatSharedScore=(state)=>{
         if(state==='Waiting') return '<span class="shared-score-waiting">Waiting</span>';
-        const parts=String(state).split('-');
-        return `<span class="shared-score-explicit"><b>${escapeHtml(leftName)}</b><em>${escapeHtml(parts[0]||'0')} — ${escapeHtml(parts[1]||'0')}</em><b>${escapeHtml(rightName)}</b></span>`;
+        const parts=String(state).split('-').map(Number);
+        const x=parts[0]||0, y=parts[1]||0;
+        let status='All Square';
+        if(x>y){
+          const bets=x>=3 ? 2 : 1;
+          status=`${escapeHtml(leftName)} winning ${bets} ${bets===1?'bet':'bets'}`;
+        }else if(y>x){
+          const bets=y>=3 ? 2 : 1;
+          status=`${escapeHtml(rightName)} winning ${bets} ${bets===1?'bet':'bets'}`;
+        }
+        return `<span class="shared-bet-state"><em>${escapeHtml(String(state))}</em><b>${status}</b></span>`;
       };
       item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Through common hole ${common}</p><div class="shared-running"><div><span>1 Ball</span><strong>${formatSharedScore(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatSharedScore(two)}</strong></div></div>`;
       if(a.team.confirmed&&b.team.confirmed){ const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='View final match';btn.addEventListener('click',()=>renderComparison(a.card,b.card));item.appendChild(btn); }
@@ -1725,7 +1734,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.2.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.2.5 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

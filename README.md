@@ -581,3 +581,16 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Live match rows now show which team owns each number, e.g. `Ron 2 — 0 Steve`.
 - Applies to both 1 Ball and 2 Ball / 2+3 Ball.
 - No extra press wording is shown; 2-0 remains the group's automatic press cue.
+
+## v7.2.4
+- Corrects the meaning of Colonial match notation in the live display.
+- The score such as `3-1` is shown as the match/press state, not as Team A's bets versus Team B's bets.
+- Adds a plain-language status under each state:
+  - `1-0` or `2-0` = leading team winning 1 bet
+  - `1-1` = Jacked
+  - `3-1`, `4-2`, `5-3` = leading team winning 2 bets
+  - mirror states work the same for the other team.
+
+## v7.2.5
+- Live tied states such as `0-0` and `1-1` now display `All Square`.
+- `Jacked` is reserved for a completed nine-hole wager that finishes tied.
