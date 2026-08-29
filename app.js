@@ -155,6 +155,8 @@ const completedMatchMeta = document.querySelector('#completedMatchMeta');
 const completedMatchTeams = document.querySelector('#completedMatchTeams');
 const completedMatchResults = document.querySelector('#completedMatchResults');
 const completedMatchHomeButton = document.querySelector('#completedMatchHomeButton');
+const deleteCompletedMatchButton = document.querySelector('#deleteCompletedMatchButton');
+const completedMatchMessage = document.querySelector('#completedMatchMessage');
 let returnFromCardToCompleted = false;
 const comparisonTitle = document.querySelector('#comparisonTitle');
 const comparisonContent = document.querySelector('#comparisonContent');
@@ -202,7 +204,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.4.2 shared-first startup
+showPanel(sharedHomePanel); // v7.4.3 shared-first startup
 
 
 
@@ -403,12 +405,14 @@ function renderCompletedMatchSummary() {
   const betValue=match.teamCount===2?10:5;
   completedMatchTitle.textContent=`Match ${match.code}`;
   completedMatchMeta.innerHTML=`<strong>${escapeHtml(formatMatchDate(match.createdAt))}</strong><br>${match.teamCount} teams · ${playerCount} players per team · $${betValue} per bet per man`;
+  if (completedMatchMessage) completedMatchMessage.textContent='';
+  if (deleteCompletedMatchButton) deleteCompletedMatchButton.classList.toggle('hidden', !Boolean(sharedSession?.ownerToken));
   completedMatchTeams.innerHTML='';
   sharedState.teams.forEach(team=>{
     const card=sharedTeamCard(team,playerCount);
     const item=document.createElement('article'); item.className='shared-team-card confirmed';
     const totals=card.players.map(p=>`${escapeHtml(p.name)} ${sumScores(p.scores)}`).join(' · ');
-    item.innerHTML=`<div class="shared-team-main"><span class="eyebrow">Confirmed card</span><h3>Team ${escapeHtml(sharedDisplayTeamName(team))}</h3><p>${totals}</p></div><div class="saved-card-actions"><button class="secondary view-team-card" type="button">View team card</button></div>`;
+    item.innerHTML=`<div class="shared-team-main"><span class="eyebrow">Confirmed card</span><h3>Team ${escapeHtml(sharedDisplayTeamName(team))}</h3><p>${totals}</p></div><div class="saved-card-actions"><button class="secondary view-team-card" type="button">${playerCount===5?'View 1 Ball / 2+3 Ball':'View 1 Ball / 2 Ball'}</button></div>`;
     item.querySelector('.view-team-card').addEventListener('click',()=>{returnFromCardToCompleted=true;renderBallCard(card);});
     completedMatchTeams.appendChild(item);
   });
@@ -1096,6 +1100,26 @@ backFromComparisonButton.addEventListener('click', () => {
   } else { showPanel(roundPanel); }
 });
 completedMatchHomeButton?.addEventListener('click',()=>{ renderSharedResume(); showPanel(sharedHomePanel); });
+
+deleteCompletedMatchButton?.addEventListener('click', async () => {
+  const code=String(sharedState?.match?.code || sharedSession?.code || '');
+  if(!code || !sharedSession?.ownerToken) return;
+  const ok=window.confirm(`Delete completed Match ${code}?\n\nThis permanently removes the completed match, team cards, scores, and results from every phone. This cannot be undone.`);
+  if(!ok) return;
+  deleteCompletedMatchButton.disabled=true;
+  if(completedMatchMessage) completedMatchMessage.textContent='Deleting completed match for everyone...';
+  try {
+    await sharedApi({action:'delete',code,ownerToken:sharedSession.ownerToken});
+    stopSharedPolling();
+    forgetKnownSharedMatch(code);
+    renderSharedResume();
+    showPanel(sharedHomePanel);
+  } catch(error) {
+    if(completedMatchMessage) completedMatchMessage.textContent=error.message;
+  } finally {
+    deleteCompletedMatchButton.disabled=false;
+  }
+});
 
 
 cameraInput.addEventListener('change', () => prepareSelectedPhoto(cameraInput));
@@ -1900,7 +1924,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.4.2 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.4.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

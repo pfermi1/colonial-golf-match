@@ -659,3 +659,11 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Join code field is blank with the placeholder Enter match code.
 - Player fields are blank with the placeholder Enter player name; no sample Paul/Name values.
 - Match cancellation ownership remains unchanged: only the creating phone receives the cancel credential.
+
+## v7.4.3
+- Creator phone now gets `Delete completed match` on the Completed Match Summary.
+- Deleting a completed match removes the match, all team cards, scores, and results from Supabase for every phone.
+- Joined phones cannot delete the match.
+- Unfinished matches still use the separate `Cancel unfinished match` action.
+- Completed team button wording is now `View 1 Ball / 2 Ball` for four-player teams or `View 1 Ball / 2+3 Ball` for five-player teams.
+- No Supabase migration is required for this update.

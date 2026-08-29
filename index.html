@@ -187,7 +187,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.4.2 · Clear Entry Prompts</p>
+      <p class="help compact-help">Version 7.4.3 · Match Delete + Ball View</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -243,6 +243,8 @@
       </div>
       <div id="completedMatchTeams" class="shared-teams"></div>
       <div id="completedMatchResults" class="shared-live-comparisons"></div>
+      <button id="deleteCompletedMatchButton" class="danger-button full-width hidden" type="button">Delete completed match</button>
+      <p id="completedMatchMessage" class="status" aria-live="polite"></p>
     </section>
 
     <section id="comparisonPanel" class="card hidden">
@@ -266,7 +268,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.4.2 · Clear Entry Prompts</footer>
+    <footer class="version-footer">Version 7.4.3 · Match Delete + Ball View</footer>
   
 
 

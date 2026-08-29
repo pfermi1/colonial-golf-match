@@ -19,6 +19,7 @@ exports.handler = async function(event) {
     if (action === 'update') return await updateTeam(body, false);
     if (action === 'confirm') return await updateTeam(body, true);
     if (action === 'cancel') return await cancelMatch(body);
+    if (action === 'delete') return await deleteCompletedMatch(body);
 
     return reply(400, { error: 'Unknown shared-match action.' });
   } catch (error) {
@@ -169,6 +170,34 @@ async function cancelMatch(body) {
   if (!deletedMatch.ok) throw new Error(deletedMatch.error || 'Could not cancel match.');
 
   return reply(200, { canceled: true, code });
+}
+
+
+async function deleteCompletedMatch(body) {
+  const code = String(body.code || '').trim();
+  const ownerToken = String(body.ownerToken || '');
+  if (!/^\d{4}$/.test(code)) return reply(400, { error: 'Enter the 4-digit match code.' });
+  if (!ownerToken) return reply(401, { error: 'Only the phone that created this match can delete it.' });
+
+  const match = await findMatch(code);
+  if (!match) return reply(404, { error: 'Match code not found.' });
+  if (!match.cancel_token_hash || match.cancel_token_hash !== hashToken(ownerToken)) {
+    return reply(403, { error: 'Only the phone that created this match can delete it.' });
+  }
+
+  const teamsResult = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}&select=confirmed`, {}, true);
+  if (!teamsResult.ok) throw new Error(teamsResult.error || 'Could not check match status.');
+  const teams = Array.isArray(teamsResult.data) ? teamsResult.data : [];
+  if (!teams.length || !teams.every(team => Boolean(team.confirmed))) {
+    return reply(409, { error: 'This match is not complete. Use Cancel unfinished match instead.' });
+  }
+
+  const deletedTeams = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}`, { method: 'DELETE' }, true);
+  if (!deletedTeams.ok) throw new Error(deletedTeams.error || 'Could not remove team scores.');
+  const deletedMatch = await sb(`/rest/v1/colonial_matches?id=eq.${encodeURIComponent(match.id)}`, { method: 'DELETE' }, true);
+  if (!deletedMatch.ok) throw new Error(deletedMatch.error || 'Could not delete match.');
+
+  return reply(200, { deleted: true, code });
 }
 
 async function findMatch(code) {
