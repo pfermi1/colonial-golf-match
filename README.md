@@ -594,3 +594,23 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 ## v7.2.5
 - Live tied states such as `0-0` and `1-1` now display `All Square`.
 - `Jacked` is reserved for a completed nine-hole wager that finishes tied.
+
+## v7.2.6
+- Clear round also forgets the old shared match code/session on that phone.
+- Team claim says Begin scoring; visible captain wording removed.
+- Player totals heading no longer says reference only.
+- Hole 9/18 live results say Team X wins N bet(s), or Jacked when tied.
+- Mid-nine ties remain All Square.
+- Back from final match returns to the active shared match, not the old local card screen.
+
+## v7.3
+- Adds a dedicated Completed Match Summary after every team has confirmed its card.
+- Keeps the match number visible.
+- Shows confirmed teams and player 18-hole totals.
+- Shows Front/Back results for 1 Ball and 2 Ball / 2+3 Ball.
+- Shows All Day net bets for every head-to-head matchup.
+- Calculates settlement at $10 per bet per man for 2 teams and $5 for 3+ teams.
+- Shows who owes whom and how much per man.
+- Confirmed matches no longer send the user back to live scoring.
+- View Team Card shows the players and their scores; Back returns to the Completed Match Summary.
+- View Final Match still provides the detailed hole-by-hole match audit; Back returns to the Completed Match Summary.

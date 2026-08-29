@@ -20,7 +20,7 @@
         <div>
           <p class="eyebrow">Shared match</p>
           <h2>Create or join today's match</h2>
-          <p>One captain creates the match and shares the 4-digit code. Every other captain joins that match from their own phone, claims one team, and can edit only that team.</p>
+          <p>One player creates the match and shares the 4-digit code. Each team joins from one phone, chooses its players, and scores only that team.</p>
         </div>
       </div>
       <div class="shared-home-actions">
@@ -50,7 +50,7 @@
         <div><p class="eyebrow">Shared match</p><h2 id="sharedMatchTitle">Match</h2><p id="sharedMatchMeta" class="help compact-help"></p></div>
         <button id="leaveSharedMatchButton" class="secondary" type="button">Home</button>
       </div>
-      <div class="match-code-box"><span>Match code</span><strong id="sharedMatchCode">----</strong><small>Give this code to every team captain.</small></div>
+      <div class="match-code-box"><span>Match code</span><strong id="sharedMatchCode">----</strong><small>Give this code to every team.</small></div>
       <div id="sharedTeams" class="shared-teams"></div>
       <div id="sharedLiveComparisons" class="shared-live-comparisons"></div>
       <button id="refreshSharedMatchButton" class="secondary full-width" type="button">Refresh now</button>
@@ -60,8 +60,8 @@
     <section id="sharedClaimPanel" class="card hidden">
       <div class="review-head"><div><p class="eyebrow">Claim team</p><h2 id="sharedClaimTitle">Team</h2></div><button id="cancelSharedClaimButton" class="secondary" type="button">Cancel</button></div>
       <div id="sharedClaimNames" class="live-name-fields"></div>
-      <button id="claimSharedTeamButton" class="primary full-width" type="button">I am this team's captain</button>
-      <p class="help compact-help">The first player entered automatically becomes the team name. This phone receives the captain key and is the only phone that can edit this team's scores.</p>
+      <button id="claimSharedTeamButton" class="primary full-width" type="button">Begin scoring</button>
+      <p class="help compact-help">The first player entered automatically becomes the team name. This phone controls scoring for this team.</p>
       <p id="sharedClaimMessage" class="status" aria-live="polite"></p>
     </section>
 
@@ -185,7 +185,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.2.5 · All Square Live</p>
+      <p class="help compact-help">Version 7.3 · Completed Match Summary</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -233,6 +233,16 @@
       <p id="confirmMessage" class="status" aria-live="polite"></p>
     </section>
 
+
+    <section id="completedMatchPanel" class="card hidden">
+      <div class="review-head">
+        <div><p class="eyebrow">Completed match</p><h2 id="completedMatchTitle">Match ----</h2><p id="completedMatchMeta" class="help compact-help"></p></div>
+        <button id="completedMatchHomeButton" class="secondary" type="button">Home</button>
+      </div>
+      <div id="completedMatchTeams" class="shared-teams"></div>
+      <div id="completedMatchResults" class="shared-live-comparisons"></div>
+    </section>
+
     <section id="comparisonPanel" class="card hidden">
       <div class="review-head">
         <div>
@@ -254,7 +264,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.2.5 · All Square Live</footer>
+    <footer class="version-footer">Version 7.3 · Completed Match Summary</footer>
   
 
 

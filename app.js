@@ -146,6 +146,13 @@ const ballCardTitle = document.querySelector('#ballCardTitle');
 const ballCardContent = document.querySelector('#ballCardContent');
 const matchupsSection = document.querySelector('#matchupsSection');
 const matchupsEl = document.querySelector('#matchups');
+const completedMatchPanel = document.querySelector('#completedMatchPanel');
+const completedMatchTitle = document.querySelector('#completedMatchTitle');
+const completedMatchMeta = document.querySelector('#completedMatchMeta');
+const completedMatchTeams = document.querySelector('#completedMatchTeams');
+const completedMatchResults = document.querySelector('#completedMatchResults');
+const completedMatchHomeButton = document.querySelector('#completedMatchHomeButton');
+let returnFromCardToCompleted = false;
 const comparisonTitle = document.querySelector('#comparisonTitle');
 const comparisonContent = document.querySelector('#comparisonContent');
 const backFromComparisonButton = document.querySelector('#backFromComparisonButton');
@@ -190,7 +197,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.2.5 shared-first startup
+showPanel(sharedHomePanel); // v7.3 shared-first startup
 
 
 
@@ -283,8 +290,68 @@ function sharedDisplayTeamName(team) {
   return first || String(team?.teamName || '').trim() || 'Open team';
 }
 
+
+function sharedMatchIsComplete() {
+  return Boolean(sharedState?.teams?.length) && sharedState.teams.every(team => team.claimed && team.confirmed);
+}
+
+function completedPairResult(aTeam,bTeam,playerCount) {
+  const a=sharedTeamCard(aTeam,playerCount), b=sharedTeamCard(bTeam,playerCount);
+  const nameA=sharedDisplayTeamName(aTeam), nameB=sharedDisplayTeamName(bTeam);
+  const games=[
+    {label:'1 Ball Front',a:a.ballScores.oneBall.slice(0,9),b:b.ballScores.oneBall.slice(0,9)},
+    {label:'1 Ball Back',a:a.ballScores.oneBall.slice(9),b:b.ballScores.oneBall.slice(9)},
+    {label:`${playerCount===5?'2+3 Ball':'2 Ball'} Front`,a:a.ballScores.secondGame.slice(0,9),b:b.ballScores.secondGame.slice(0,9)},
+    {label:`${playerCount===5?'2+3 Ball':'2 Ball'} Back`,a:a.ballScores.secondGame.slice(9),b:b.ballScores.secondGame.slice(9)}
+  ];
+  let betsA=0,betsB=0;
+  const rows=games.map(g=>{
+    const deltas=g.a.map((v,i)=>Number(v)<Number(g.b[i])?1:Number(g.b[i])<Number(v)?-1:0);
+    const r=calculateNineMatch(deltas,nameA,nameB);
+    if(r.winner==='A') betsA+=r.bets;
+    if(r.winner==='B') betsB+=r.bets;
+    const text=!r.winner?'Jacked':`${r.winner==='A'?'Team '+nameA:'Team '+nameB} wins ${r.bets} ${r.bets===1?'bet':'bets'}`;
+    return {label:g.label,state:r.finalDisplay,text};
+  });
+  return {a,b,nameA,nameB,betsA,betsB,net:betsA-betsB,rows};
+}
+
+function renderCompletedMatchSummary() {
+  if(!sharedState?.match) return;
+  const match=sharedState.match, playerCount=match.playerCount;
+  const betValue=match.teamCount===2?10:5;
+  completedMatchTitle.textContent=`Match ${match.code}`;
+  completedMatchMeta.textContent=`${match.teamCount} teams · ${playerCount} players per team · $${betValue} per bet per man`;
+  completedMatchTeams.innerHTML='';
+  sharedState.teams.forEach(team=>{
+    const card=sharedTeamCard(team,playerCount);
+    const item=document.createElement('article'); item.className='shared-team-card confirmed';
+    const totals=card.players.map(p=>`${escapeHtml(p.name)} ${sumScores(p.scores)}`).join(' · ');
+    item.innerHTML=`<div class="shared-team-main"><span class="eyebrow">Confirmed card</span><h3>Team ${escapeHtml(sharedDisplayTeamName(team))}</h3><p>${totals}</p></div><div class="saved-card-actions"><button class="secondary view-team-card" type="button">View team card</button></div>`;
+    item.querySelector('.view-team-card').addEventListener('click',()=>{returnFromCardToCompleted=true;renderBallCard(card);});
+    completedMatchTeams.appendChild(item);
+  });
+  completedMatchResults.innerHTML='';
+  const heading=document.createElement('div'); heading.className='mini-section-heading'; heading.innerHTML='<span class="eyebrow">Final results</span><strong>Bets & settlement</strong>'; completedMatchResults.appendChild(heading);
+  for(let i=0;i<sharedState.teams.length;i++) for(let j=i+1;j<sharedState.teams.length;j++){
+    const r=completedPairResult(sharedState.teams[i],sharedState.teams[j],playerCount);
+    const net=Math.abs(r.net), winner=r.net>0?r.nameA:r.nameB, loser=r.net>0?r.nameB:r.nameA;
+    const settlement=r.net===0?'No money owed — Jacked All Day':`Team ${escapeHtml(loser)} owes Team ${escapeHtml(winner)} $${net*betValue} per man`;
+    const item=document.createElement('article'); item.className='shared-comparison-card completed-summary-card';
+    item.innerHTML=`<h3>Team ${escapeHtml(r.nameA)} vs Team ${escapeHtml(r.nameB)}</h3>
+      <div class="completed-result-rows">${r.rows.map(x=>`<div><span>${escapeHtml(x.label)}</span><strong>${escapeHtml(x.state)} · ${escapeHtml(x.text)}</strong></div>`).join('')}</div>
+      <div class="all-day-summary ${r.net===0?'jacked':''}"><span class="result-kicker">All day</span><strong>${r.net===0?'Jacked All Day!':`Team ${escapeHtml(winner)} wins ${net} ${net===1?'bet':'bets'} net`}</strong></div>
+      <div class="settlement-box"><span>Settlement</span><strong>${settlement}</strong></div>
+      <button class="secondary full-width view-final-detail" type="button">View final match</button>`;
+    item.querySelector('.view-final-detail').addEventListener('click',()=>renderComparison(r.a,r.b));
+    completedMatchResults.appendChild(item);
+  }
+  showPanel(completedMatchPanel); stopSharedPolling(); window.scrollTo({top:0,behavior:'smooth'});
+}
+
 function renderSharedMatch() {
   if (!sharedState?.match || !sharedTeams) return;
+  if (sharedMatchIsComplete()) { renderCompletedMatchSummary(); return; }
   const match = sharedState.match;
   const secondLabel = match.playerCount === 5 ? '2+3 Ball' : '2 Ball';
   sharedMatchTitle.textContent = `${match.teamCount}-team match`;
@@ -297,7 +364,7 @@ function renderSharedMatch() {
     const item = document.createElement('article');
     item.className = `shared-team-card ${team.confirmed ? 'confirmed' : ''}`;
     const through = sharedTeamThrough(team, match.playerCount);
-    const status = !team.claimed ? 'Waiting for captain' : team.confirmed ? '✓ Confirmed' : `Live · through ${through}`;
+    const status = !team.claimed ? 'Waiting for team' : team.confirmed ? '✓ Confirmed' : `Live · through ${through}`;
     const playerText = team.playerNames?.length ? team.playerNames.join(', ') : `Team slot ${team.slotNumber}`;
     item.innerHTML = `<div class="shared-team-main"><span class="eyebrow">Team ${team.slotNumber}</span><h3>${escapeHtml(team.claimed ? sharedDisplayTeamName(team) : 'Open team')}</h3><p>${escapeHtml(playerText)}</p><strong class="shared-team-status">${status}</strong></div><div class="saved-card-actions"></div>`;
     const actions=item.querySelector('.saved-card-actions');
@@ -308,7 +375,7 @@ function renderSharedMatch() {
     } else if (mine && team.confirmed) {
       const badge=document.createElement('span'); badge.className='captain-badge'; badge.textContent='My team · locked'; actions.appendChild(badge);
     } else {
-      const badge=document.createElement('span'); badge.className='captain-badge'; badge.textContent=team.confirmed?'Confirmed':'Captain assigned'; actions.appendChild(badge);
+      const badge=document.createElement('span'); badge.className='captain-badge'; badge.textContent=team.confirmed?'Confirmed':'Scoring assigned'; actions.appendChild(badge);
     }
     sharedTeams.appendChild(item);
   });
@@ -410,13 +477,14 @@ function renderSharedLiveComparisons() {
         if(state==='Waiting') return '<span class="shared-score-waiting">Waiting</span>';
         const parts=String(state).split('-').map(Number);
         const x=parts[0]||0, y=parts[1]||0;
-        let status='All Square';
+        const nineComplete = common === 9 || common === 18;
+        let status = nineComplete ? 'Jacked' : 'All Square';
         if(x>y){
           const bets=x>=3 ? 2 : 1;
-          status=`${escapeHtml(leftName)} winning ${bets} ${bets===1?'bet':'bets'}`;
+          status=nineComplete ? `Team ${escapeHtml(leftName)} wins ${bets} ${bets===1?'bet':'bets'}` : `${escapeHtml(leftName)} winning ${bets} ${bets===1?'bet':'bets'}`;
         }else if(y>x){
           const bets=y>=3 ? 2 : 1;
-          status=`${escapeHtml(rightName)} winning ${bets} ${bets===1?'bet':'bets'}`;
+          status=nineComplete ? `Team ${escapeHtml(rightName)} wins ${bets} ${bets===1?'bet':'bets'}` : `${escapeHtml(rightName)} winning ${bets} ${bets===1?'bet':'bets'}`;
         }
         return `<span class="shared-bet-state"><em>${escapeHtml(String(state))}</em><b>${status}</b></span>`;
       };
@@ -916,22 +984,29 @@ cancelUploadButton.addEventListener('click', () => {
   showPanel(roundPanel);
 });
 newRoundButton.addEventListener('click', () => {
-  if ((!savedCards.length && !liveDrafts.length) || window.confirm('Clear all live and confirmed cards for this round?')) {
-    savedCards = [];
-    liveDrafts = [];
-    saveCards();
-    saveLiveDrafts();
-    renderSavedCards();
-    renderLiveDrafts();
-showPanel(roundPanel); // v7.2 startup
+  if ((!savedCards.length && !liveDrafts.length) || window.confirm('Clear this round and forget the current shared match code on this phone?')) {
+    savedCards = []; liveDrafts = []; saveCards(); saveLiveDrafts();
+    sharedSession = null; sharedState = null; stopSharedPolling();
+    try { localStorage.removeItem(SHARED_SESSION_KEY); } catch (_) {}
+    renderSavedCards(); renderLiveDrafts(); renderSharedResume(); showPanel(sharedHomePanel);
   }
 });
-backToCardsButton.addEventListener('click', () => showPanel(roundPanel));
+backToCardsButton.addEventListener('click', () => {
+  if(returnFromCardToCompleted && sharedMatchIsComplete()){ returnFromCardToCompleted=false; renderCompletedMatchSummary(); }
+  else showPanel(roundPanel);
+});
 reviewOriginalButton.addEventListener('click', () => {
   const card = savedCards.find(item => item.id === activeBallCardId);
   if (card) openCardForReview(card);
 });
-backFromComparisonButton.addEventListener('click', () => showPanel(roundPanel));
+backFromComparisonButton.addEventListener('click', () => {
+  if (sharedMatchIsComplete()) { renderCompletedMatchSummary(); }
+  else if (sharedState?.match && sharedSession?.code === String(sharedState.match.code)) {
+    renderSharedMatch(); showPanel(sharedMatchPanel); startSharedPolling();
+  } else { showPanel(roundPanel); }
+});
+completedMatchHomeButton?.addEventListener('click',()=>{ renderSharedResume(); showPanel(sharedHomePanel); });
+
 
 cameraInput.addEventListener('change', () => prepareSelectedPhoto(cameraInput));
 libraryInput.addEventListener('change', () => prepareSelectedPhoto(libraryInput));
@@ -1080,7 +1155,7 @@ closeDialog.addEventListener('click', () => photoDialog.close());
 closeHoleDialog.addEventListener('click', () => holeDialog.close());
 
 function showPanel(panel) {
-  [sharedHomePanel, sharedCreatePanel, sharedJoinPanel, sharedMatchPanel, sharedClaimPanel, roundPanel, liveSetupPanel, liveEntryPanel, betVerifyPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
+  [sharedHomePanel, sharedCreatePanel, sharedJoinPanel, sharedMatchPanel, sharedClaimPanel, completedMatchPanel, roundPanel, liveSetupPanel, liveEntryPanel, betVerifyPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
     .filter(Boolean)
     .forEach(item => item.classList.add('hidden'));
   if (panel) panel.classList.remove('hidden');
@@ -1457,6 +1532,7 @@ function makeAllDaySummary(nameA, nameB, net) {
 
 function renderBallCard(card) {
   activeBallCardId = card.id;
+  if(reviewOriginalButton) reviewOriginalButton.classList.toggle('hidden', returnFromCardToCompleted);
   const secondLabel = card.playerCount === 5 ? '2+3 Ball' : '2 Ball';
   ballCardTitle.textContent = `Team ${teamName(card.label)}`;
   ballCardContent.innerHTML = `
@@ -1734,7 +1810,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.2.5 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 
