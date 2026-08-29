@@ -87,6 +87,13 @@ const nextLiveHoleButtonBottom = document.querySelector('#nextLiveHoleButtonBott
 const saveExitLiveButton = document.querySelector('#saveExitLiveButton');
 const finishLiveCardButton = document.querySelector('#finishLiveCardButton');
 const liveEntryMessage = document.querySelector('#liveEntryMessage');
+const betVerifyPanel = document.querySelector('#betVerifyPanel');
+const betVerifyTitle = document.querySelector('#betVerifyTitle');
+const betVerifyContent = document.querySelector('#betVerifyContent');
+const backToLiveScoresButton = document.querySelector('#backToLiveScoresButton');
+const secondPlayerVerified = document.querySelector('#secondPlayerVerified');
+const confirmBetCardButton = document.querySelector('#confirmBetCardButton');
+const betVerifyMessage = document.querySelector('#betVerifyMessage');
 const reviewPanel = document.querySelector('#reviewPanel');
 const ballCardPanel = document.querySelector('#ballCardPanel');
 const comparisonPanel = document.querySelector('#comparisonPanel');
@@ -136,6 +143,7 @@ const LIVE_DRAFTS_KEY = 'colonialLiveDraftsV70';
 let liveDrafts = loadLiveDrafts();
 let activeLiveDraftId = null;
 let activeLiveHole = 0;
+let pendingBetVerifyDraftId = null;
 let imageDataUrl = '';
 let currentData = null;
 let editingCardId = null;
@@ -145,7 +153,7 @@ let savedCards = loadCards();
 renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
-showPanel(roundPanel); // v7.0 startup
+showPanel(roundPanel); // v7.1 startup
 
 
 // --- Version 7.0: live manual scoring ---------------------------------------
@@ -199,30 +207,161 @@ finishLiveCardButton?.addEventListener('click', () => {
   const draft = getActiveLiveDraft();
   if (!draft) return;
   if (!isLiveDraftComplete(draft)) {
-    liveEntryMessage.textContent = 'Every player needs a score on all 18 holes before the card can be confirmed.';
+    liveEntryMessage.textContent = 'Every player needs a score on all 18 holes before the bet card can be reviewed.';
     return;
   }
+  persistActiveLiveDraft();
+  openBetVerification(draft.id);
+});
 
+
+function draftToTemporaryCard(draft) {
   const players = draft.players.map(player => ({
     name: player.name,
     scores: player.scores.map(Number),
     uncertainHoles: []
   }));
-  const card = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-    label: players[0].name,
+  return {
+    id: `preview-${draft.id}`,
+    label: players[0]?.name || 'Unnamed',
     playerCount: players.length,
     players,
     ballScores: calculateBallScores(players),
-    photoDataUrl: '',
-    confirmedAt: new Date().toISOString(),
     entryMode: 'live-manual'
   };
+}
+
+function openBetVerification(draftId) {
+  const draft = liveDrafts.find(item => item.id === draftId);
+  if (!draft || !isLiveDraftComplete(draft)) return;
+
+  pendingBetVerifyDraftId = draftId;
+  const card = draftToTemporaryCard(draft);
+  const secondLabel = card.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+
+  betVerifyTitle.textContent = `Team ${teamName(card.label)} · Final bet card`;
+  betVerifyMessage.textContent = '';
+  secondPlayerVerified.checked = false;
+  confirmBetCardButton.disabled = true;
+
+  betVerifyContent.innerHTML = `
+    <div class="verify-status">
+      <span class="status-dot"></span>
+      <div><strong>Unconfirmed</strong><small>Scores are saved, but match settlement is not final until this bet card is confirmed.</small></div>
+    </div>
+    ${makeVerificationBallSection('1 Ball', card.ballScores.oneBall, 'oneBall')}
+    ${makeVerificationBallSection(secondLabel, card.ballScores.secondGame, 'secondGame')}
+    <div class="verify-player-totals">
+      <h3>Player totals · reference only</h3>
+      ${card.players.map(player => {
+        const front = sumScores(player.scores.slice(0, 9));
+        const back = sumScores(player.scores.slice(9, 18));
+        return `<div><span>${escapeHtml(player.name)}</span><strong>${front} · ${back} · ${front + back}</strong></div>`;
+      }).join('')}
+    </div>`;
+
+  betVerifyContent.querySelectorAll('.verify-ball-score').forEach(button => {
+    button.addEventListener('click', () => {
+      const hole = Number(button.dataset.hole);
+      const game = button.dataset.game;
+      showTemporaryHoleAudit(card, hole, game);
+    });
+  });
+
+  showPanel(betVerifyPanel);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function makeVerificationBallSection(label, scores, gameKey) {
+  const front = scores.slice(0, 9).reduce((sum, score) => sum + Number(score), 0);
+  const back = scores.slice(9, 18).reduce((sum, score) => sum + Number(score), 0);
+  const row = (subset, start) => subset.map((score, offset) =>
+    `<button class="verify-ball-score" type="button" data-hole="${start + offset}" data-game="${gameKey}" aria-label="Audit hole ${start + offset + 1}">${score}</button>`
+  ).join('');
+
+  return `<section class="verify-ball-section">
+    <div class="verify-ball-heading">
+      <h3>${label}</h3>
+      <span>Front ${front} · Back ${back}</span>
+    </div>
+    <div class="verify-nine-label">Front 9</div>
+    <div class="verify-ball-row">${row(scores.slice(0, 9), 0)}<strong>${front}</strong></div>
+    <div class="verify-nine-label">Back 9</div>
+    <div class="verify-ball-row">${row(scores.slice(9, 18), 9)}<strong>${back}</strong></div>
+  </section>`;
+}
+
+function showTemporaryHoleAudit(card, holeIndex, gameKey) {
+  const sorted = card.players
+    .map(player => ({ name: player.name, score: Number(player.scores[holeIndex]) }))
+    .sort((a, b) => a.score - b.score);
+
+  const isFive = card.playerCount === 5;
+  const gameLabel = gameKey === 'oneBall' ? '1 Ball' : (isFive ? '2+3 Ball' : '2 Ball');
+  const calculation = gameKey === 'oneBall'
+    ? `${sorted[0].score}`
+    : isFive
+      ? `${sorted[1].score} + ${sorted[2].score} = ${sorted[1].score + sorted[2].score}`
+      : `${sorted[1].score}`;
+
+  holeDialogContent.innerHTML = `
+    <p class="eyebrow">Team ${escapeHtml(teamName(card.label))}</p>
+    <h2>Hole ${holeIndex + 1} · ${gameLabel}</h2>
+    <div class="hole-audit-list">
+      ${card.players.map(player => `<div><span>${escapeHtml(player.name)}</span><strong>${player.scores[holeIndex]}</strong></div>`).join('')}
+    </div>
+    <div class="audit-result"><span>Calculated ${gameLabel}</span><strong>${calculation}</strong></div>
+    <button id="tempAuditEditButton" class="primary audit-edit" type="button">Correct team scores</button>`;
+
+  holeDialog.showModal();
+  holeDialogContent.querySelector('#tempAuditEditButton').addEventListener('click', () => {
+    holeDialog.close();
+    activeLiveDraftId = pendingBetVerifyDraftId;
+    activeLiveHole = holeIndex;
+    renderLiveEntry();
+    showPanel(liveEntryPanel);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
+secondPlayerVerified?.addEventListener('change', () => {
+  confirmBetCardButton.disabled = !secondPlayerVerified.checked;
+});
+
+backToLiveScoresButton?.addEventListener('click', () => {
+  if (!pendingBetVerifyDraftId) return;
+  activeLiveDraftId = pendingBetVerifyDraftId;
+  const draft = getActiveLiveDraft();
+  if (!draft) return;
+  activeLiveHole = Math.max(0, Math.min(17, Number(draft.currentHole) || 17));
+  renderLiveEntry();
+  showPanel(liveEntryPanel);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+confirmBetCardButton?.addEventListener('click', () => {
+  if (!secondPlayerVerified.checked || !pendingBetVerifyDraftId) return;
+  const draft = liveDrafts.find(item => item.id === pendingBetVerifyDraftId);
+  if (!draft || !isLiveDraftComplete(draft)) {
+    betVerifyMessage.textContent = 'The team card is no longer complete. Review the team scores before confirming.';
+    return;
+  }
+
+  const card = draftToTemporaryCard(draft);
+  card.id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  card.confirmedAt = new Date().toISOString();
+  card.verifiedBySecondPlayer = true;
+  card.verificationType = 'bet-card';
+  card.entryMode = 'live-manual';
+
   savedCards.push(card);
   saveCards();
+
   liveDrafts = liveDrafts.filter(item => item.id !== draft.id);
   saveLiveDrafts();
+
   activeLiveDraftId = null;
+  pendingBetVerifyDraftId = null;
   renderLiveDrafts();
   renderSavedCards();
   showPanel(roundPanel);
@@ -381,7 +520,7 @@ function renderLiveEntry() {
   renderLiveCalculated(draft);
   const complete = isLiveDraftComplete(draft);
   finishLiveCardButton.disabled = !complete;
-  finishLiveCardButton.textContent = complete ? 'Finish & confirm card' : `Finish & confirm card (${entered}/${total})`;
+  finishLiveCardButton.textContent = complete ? 'Finish & review bet card' : `Finish & review bet card (${entered}/${total})`;
   prevLiveHoleButton.disabled = activeLiveHole === 0;
   prevLiveHoleButtonBottom.disabled = activeLiveHole === 0;
   nextLiveHoleButton.disabled = activeLiveHole === 17;
@@ -478,12 +617,14 @@ cancelUploadButton.addEventListener('click', () => {
   showPanel(roundPanel);
 });
 newRoundButton.addEventListener('click', () => {
-  if (!savedCards.length || window.confirm('Clear all confirmed cards for this round?')) {
+  if ((!savedCards.length && !liveDrafts.length) || window.confirm('Clear all live and confirmed cards for this round?')) {
     savedCards = [];
+    liveDrafts = [];
     saveCards();
+    saveLiveDrafts();
     renderSavedCards();
     renderLiveDrafts();
-showPanel(roundPanel); // v7.0 startup
+showPanel(roundPanel); // v7.1 startup
   }
 });
 backToCardsButton.addEventListener('click', () => showPanel(roundPanel));
@@ -607,7 +748,7 @@ confirmButton.addEventListener('click', () => {
       resetUpload({ keepEditing: true });
       renderSavedCards();
     renderLiveDrafts();
-showPanel(roundPanel); // v7.0 startup
+showPanel(roundPanel); // v7.1 startup
       renderBallCard(updated);
       return;
     }
@@ -640,7 +781,7 @@ closeDialog.addEventListener('click', () => photoDialog.close());
 closeHoleDialog.addEventListener('click', () => holeDialog.close());
 
 function showPanel(panel) {
-  [roundPanel, liveSetupPanel, liveEntryPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
+  [roundPanel, liveSetupPanel, liveEntryPanel, betVerifyPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
     .filter(Boolean)
     .forEach(item => item.classList.add('hidden'));
   if (panel) panel.classList.remove('hidden');
@@ -788,7 +929,7 @@ function renderSavedCards() {
     item.innerHTML = `
       <div>
         <h3>Team ${escapeHtml(teamName(card.label))}</h3>
-        <p>${card.playerCount} players · ${format}</p>
+        <p>${card.playerCount} players · ${format} · ✓ Bet card confirmed</p>
       </div>
       <div class="saved-card-actions">
         <button class="secondary view-card" type="button">View calculated card</button>
@@ -801,7 +942,7 @@ function renderSavedCards() {
         saveCards();
         renderSavedCards();
     renderLiveDrafts();
-showPanel(roundPanel); // v7.0 startup
+showPanel(roundPanel); // v7.1 startup
       }
     });
     savedCardsEl.appendChild(item);
@@ -1301,7 +1442,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.0 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

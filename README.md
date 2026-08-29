@@ -519,3 +519,24 @@ Primary workflow is now manual live entry after each hole.
 - Current-hole 1 Ball and 2 Ball / 2+3 Ball values are calculated immediately.
 - When all 18 holes are complete, Finish & Confirm moves the card into the existing calculated-card and match-comparison engine.
 - Photo reading remains available as an optional secondary path.
+
+
+## v7.1 Bet Card Verification
+
+Live manual scoring remains the primary entry workflow.
+
+New end-of-round confirmation flow:
+- Captain enters only the team's player scores, hole-by-hole.
+- Scores continue to autosave after every tap.
+- When all 18 holes are complete, "Finish & review bet card" opens the calculated game card instead of immediately confirming the raw scorecard.
+- The final review emphasizes the actual bets:
+  - 1 Ball front and back
+  - 2 Ball front and back for 4-player teams
+  - 2+3 Ball front and back for 5-player teams
+- Every calculated hole can be tapped to audit the player scores that produced it.
+- "Correct team scores" returns the captain directly to that hole.
+- A second-player verification checkbox is required before "Confirm bet card" is enabled.
+- Player totals remain visible as reference, but the verification emphasis is the bet card.
+- Once confirmed, the team enters the confirmed-card pool and is automatically compared pair-by-pair with every other confirmed team using the same player-count/game format.
+
+Important: v7.1 is still local-device storage. Cross-device captain sharing/live synchronization requires a shared backend and is not included in this build.

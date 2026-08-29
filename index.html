@@ -89,8 +89,31 @@
         <button id="prevLiveHoleButtonBottom" class="secondary" type="button">Previous hole</button>
         <button id="nextLiveHoleButtonBottom" class="primary" type="button">Next hole</button>
       </div>
-      <button id="finishLiveCardButton" class="primary full-width finish-live" type="button" disabled>Finish & confirm card</button>
+      <button id="finishLiveCardButton" class="primary full-width finish-live" type="button" disabled>Finish & review bet card</button>
       <p id="liveEntryMessage" class="status" aria-live="polite"></p>
+    </section>
+
+
+    <section id="betVerifyPanel" class="card hidden">
+      <div class="review-head">
+        <div>
+          <p class="eyebrow">Final verification</p>
+          <h2 id="betVerifyTitle">Team bet card</h2>
+          <p class="help compact-help">This is the card that matters for the match. Verify the 1 Ball and 2 Ball / 2+3 Ball against the manual paper card before confirming.</p>
+        </div>
+        <button id="backToLiveScoresButton" class="secondary" type="button">Review team scores</button>
+      </div>
+
+      <div id="betVerifyContent"></div>
+
+      <label class="verify-check">
+        <input id="secondPlayerVerified" type="checkbox">
+        <span><strong>Second player verified the bet card</strong><small>Compared the calculated 1 Ball and 2 Ball / 2+3 Ball to the manual card.</small></span>
+      </label>
+
+      <button id="confirmBetCardButton" class="primary full-width" type="button" disabled>Confirm bet card</button>
+      <p class="help compact-help">After confirmation, this team is locked into the round and automatically compared with every other confirmed team using the same game format.</p>
+      <p id="betVerifyMessage" class="status" aria-live="polite"></p>
     </section>
 
     <section class="card hidden" id="uploadPanel">
@@ -112,7 +135,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.0 · Live Manual Scoring</p>
+      <p class="help compact-help">Version 7.1 · Bet Card Verification</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -181,7 +204,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.0 · Live Manual Scoring</footer>
+    <footer class="version-footer">Version 7.1 · Bet Card Verification</footer>
   
 
 

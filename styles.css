@@ -361,3 +361,104 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
   .live-score-choices { gap: 4px; }
   .live-score-button { min-height: 48px; font-size: 1.05rem; border-radius: 10px; }
 }
+
+
+/* v7.1 final bet-card verification */
+.verify-status {
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  margin:14px 0 18px;
+  background:#fff8df;
+}
+.status-dot {
+  width:12px;
+  height:12px;
+  border-radius:999px;
+  background:#d49a00;
+  margin-top:4px;
+  flex:none;
+}
+.verify-status div { display:flex; flex-direction:column; gap:3px; }
+.verify-status small, .verify-check small { color:var(--muted); line-height:1.35; }
+
+.verify-ball-section {
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:14px;
+  margin:14px 0;
+}
+.verify-ball-heading {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:12px;
+  margin-bottom:10px;
+}
+.verify-ball-heading h3 { margin:0; }
+.verify-ball-heading span { color:var(--muted); font-weight:700; }
+.verify-nine-label {
+  font-size:.75rem;
+  text-transform:uppercase;
+  letter-spacing:.08em;
+  color:var(--muted);
+  margin:10px 0 5px;
+  font-weight:800;
+}
+.verify-ball-row {
+  display:grid;
+  grid-template-columns:repeat(9, minmax(0, 1fr)) auto;
+  gap:5px;
+  align-items:center;
+}
+.verify-ball-score {
+  min-width:0;
+  padding:10px 2px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:#fff;
+  font-weight:800;
+  font-size:1rem;
+}
+.verify-ball-row > strong {
+  padding-left:7px;
+  font-size:1.1rem;
+}
+.verify-player-totals {
+  border-top:1px solid var(--line);
+  margin-top:18px;
+  padding-top:14px;
+}
+.verify-player-totals h3 { margin-top:0; }
+.verify-player-totals > div {
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding:7px 0;
+  border-bottom:1px solid var(--line);
+}
+.verify-check {
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  padding:16px;
+  border:2px solid #123b63;
+  border-radius:14px;
+  margin:20px 0 14px;
+  cursor:pointer;
+}
+.verify-check input {
+  width:22px;
+  height:22px;
+  margin:2px 0 0;
+  flex:none;
+}
+.verify-check span { display:flex; flex-direction:column; gap:3px; }
+
+@media (max-width: 520px) {
+  .verify-ball-row { gap:3px; }
+  .verify-ball-score { padding:9px 1px; font-size:.92rem; }
+}
