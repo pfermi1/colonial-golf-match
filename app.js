@@ -86,10 +86,13 @@ const sharedMatchCode = document.querySelector('#sharedMatchCode');
 const sharedTeams = document.querySelector('#sharedTeams');
 const sharedLiveComparisons = document.querySelector('#sharedLiveComparisons');
 const refreshSharedMatchButton = document.querySelector('#refreshSharedMatchButton');
+const cancelSharedMatchButton = document.querySelector('#cancelSharedMatchButton');
 const leaveSharedMatchButton = document.querySelector('#leaveSharedMatchButton');
 const sharedMatchMessage = document.querySelector('#sharedMatchMessage');
 const resumeSharedMatch = document.querySelector('#resumeSharedMatch');
 const sharedClaimTitle = document.querySelector('#sharedClaimTitle');
+const sharedClaimCode = document.querySelector('#sharedClaimCode');
+const sharedClaimDate = document.querySelector('#sharedClaimDate');
 const sharedClaimNames = document.querySelector('#sharedClaimNames');
 const claimSharedTeamButton = document.querySelector('#claimSharedTeamButton');
 const cancelSharedClaimButton = document.querySelector('#cancelSharedClaimButton');
@@ -178,7 +181,9 @@ let pendingRawPayload = null;
 const STORAGE_KEY = 'colonialGolfMatchCardsV04';
 const LIVE_DRAFTS_KEY = 'colonialLiveDraftsV70';
 const SHARED_SESSION_KEY = 'colonialSharedMatchV72';
+const SHARED_MATCHES_KEY = 'colonialSharedKnownMatchesV74';
 let sharedSession = loadSharedSession();
+let knownSharedMatches = loadKnownSharedMatches();
 let sharedState = null;
 let sharedPollTimer = null;
 let pendingSharedClaimSlot = null;
@@ -197,34 +202,60 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.3.3 shared-first startup
+showPanel(sharedHomePanel); // v7.4.1 shared-first startup
 
 
 
 // --- Version 7.2: shared-match foundation -----------------------------------
+function loadKnownSharedMatches() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHARED_MATCHES_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch (_) { return []; }
+}
+function saveKnownSharedMatches() {
+  try { localStorage.setItem(SHARED_MATCHES_KEY, JSON.stringify(knownSharedMatches)); } catch (_) {}
+}
+function upsertKnownSharedMatch(match, extra={}) {
+  if (!match?.code) return;
+  const code=String(match.code);
+  const existing=knownSharedMatches.find(x=>String(x.code)===code) || {};
+  const next={...existing,...extra,code,createdAt:match.createdAt||existing.createdAt||new Date().toISOString(),teamCount:match.teamCount??existing.teamCount,playerCount:match.playerCount??existing.playerCount,lastOpenedAt:new Date().toISOString()};
+  const idx=knownSharedMatches.findIndex(x=>String(x.code)===code);
+  if(idx>=0) knownSharedMatches[idx]=next; else knownSharedMatches.unshift(next);
+  knownSharedMatches.sort((a,b)=>String(b.lastOpenedAt||b.createdAt).localeCompare(String(a.lastOpenedAt||a.createdAt)));
+  saveKnownSharedMatches();
+  renderSharedResume();
+}
+function rememberCurrentSharedMatch() {
+  if(!sharedState?.match) return;
+  upsertKnownSharedMatch(sharedState.match,{complete:sharedMatchIsComplete()});
+}
+
 function loadSharedSession() {
   try { return JSON.parse(localStorage.getItem(SHARED_SESSION_KEY) || 'null'); } catch (_) { return null; }
 }
 function saveSharedSession() {
   try { localStorage.setItem(SHARED_SESSION_KEY, JSON.stringify(sharedSession)); } catch (_) {}
+  if(sharedSession?.code){ const m=knownSharedMatches.find(x=>String(x.code)===String(sharedSession.code)); if(m){m.captains=sharedSession.captains||{}; m.ownerToken=sharedSession.ownerToken||m.ownerToken||''; saveKnownSharedMatches();} }
   renderSharedResume();
 }
 function renderSharedResume() {
   if (!resumeSharedMatch) return;
-  if (!sharedSession?.code) {
+  resumeSharedMatch.innerHTML='';
+  if (!knownSharedMatches.length) {
     resumeSharedMatch.classList.add('hidden');
     return;
   }
   resumeSharedMatch.classList.remove('hidden');
-
-  const dateText = sharedState?.match?.createdAt ? formatMatchDate(sharedState.match.createdAt) : '';
-  const isComplete = sharedMatchIsComplete();
-
-  if (isComplete) {
-    resumeSharedMatch.innerHTML = `<span class="resume-kind">Completed Match</span><strong>${escapeHtml(dateText || 'Completed')}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
-  } else {
-    resumeSharedMatch.innerHTML = `<span class="resume-kind">Today's Match</span><strong>${escapeHtml(dateText || formatMatchDate(new Date()))}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
-  }
+  const heading=document.createElement('div'); heading.className='known-match-heading'; heading.textContent='Your matches'; resumeSharedMatch.appendChild(heading);
+  knownSharedMatches.slice(0,6).forEach(match=>{
+    const btn=document.createElement('button'); btn.type='button'; btn.className='known-match-button';
+    const kind=match.complete?'Completed Match':'Resume Match';
+    btn.innerHTML=`<span class="resume-kind">${kind}</span><strong>${escapeHtml(formatMatchDate(match.createdAt))}</strong><span>Match ${escapeHtml(String(match.code))}</span>`;
+    btn.addEventListener('click',()=>openSharedMatch(String(match.code)));
+    resumeSharedMatch.appendChild(btn);
+  });
 }
 
 createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; showPanel(sharedCreatePanel); });
@@ -233,6 +264,31 @@ cancelSharedCreateButton?.addEventListener('click', () => showPanel(sharedHomePa
 cancelSharedJoinButton?.addEventListener('click', () => showPanel(sharedHomePanel));
 leaveSharedMatchButton?.addEventListener('click', () => { stopSharedPolling(); renderSharedResume(); showPanel(sharedHomePanel); });
 refreshSharedMatchButton?.addEventListener('click', () => refreshSharedMatch());
+
+function forgetKnownSharedMatch(code) {
+  const target=String(code||'');
+  knownSharedMatches=knownSharedMatches.filter(match=>String(match.code)!==target);
+  saveKnownSharedMatches();
+  liveDrafts=liveDrafts.filter(draft=>String(draft.matchCode||draft.shared?.code||'')!==target);
+  saveLiveDrafts();
+  if(sharedSession?.code===target){ sharedSession=null; sharedState=null; try{localStorage.removeItem(SHARED_SESSION_KEY);}catch(_){} }
+  renderLiveDrafts(); renderSharedResume();
+}
+
+cancelSharedMatchButton?.addEventListener('click', async () => {
+  const code=String(sharedState?.match?.code||sharedSession?.code||'');
+  if(!code || !sharedSession?.ownerToken) return;
+  const ok=window.confirm(`Cancel Match ${code}?\n\nThis permanently removes this unfinished match and all scores from every phone. This cannot be undone.`);
+  if(!ok) return;
+  cancelSharedMatchButton.disabled=true;
+  sharedMatchMessage.textContent='Canceling match for everyone...';
+  try {
+    await sharedApi({action:'cancel',code,ownerToken:sharedSession.ownerToken});
+    stopSharedPolling(); forgetKnownSharedMatch(code); showPanel(sharedHomePanel);
+  } catch(error) {
+    sharedMatchMessage.textContent=error.message;
+  } finally { cancelSharedMatchButton.disabled=false; }
+});
 cancelSharedClaimButton?.addEventListener('click', () => { renderSharedMatch(); showPanel(sharedMatchPanel); });
 
 createSharedMatchNowButton?.addEventListener('click', async () => {
@@ -240,9 +296,10 @@ createSharedMatchNowButton?.addEventListener('click', async () => {
   createSharedMatchNowButton.disabled = true;
   try {
     const state = await sharedApi({ action:'create', playerCount:Number(sharedPlayerCount.value), teamCount:Number(sharedTeamCount.value) });
-    sharedSession = { code: state.match.code, captains: {} };
+    sharedSession = { code: state.match.code, captains: {}, ownerToken: state.ownerToken || '' };
     saveSharedSession();
     sharedState = state;
+    upsertKnownSharedMatch(state.match,{complete:false,ownerToken:state.ownerToken||''});
     renderSharedMatch();
     showPanel(sharedMatchPanel);
     startSharedPolling();
@@ -256,9 +313,11 @@ joinSharedMatchNowButton?.addEventListener('click', async () => {
   sharedJoinMessage.textContent='Opening match...';
   try {
     const state = await sharedApi({ action:'state', code });
-    if (!sharedSession || sharedSession.code !== code) sharedSession = { code, captains: {} };
+    const remembered=knownSharedMatches.find(x=>String(x.code)===code);
+    if (!sharedSession || sharedSession.code !== code) sharedSession = { code, captains: remembered?.captains || {}, ownerToken: remembered?.ownerToken || '' };
     saveSharedSession();
     sharedState = state;
+    upsertKnownSharedMatch(state.match,{complete:sharedMatchIsComplete(),captains:sharedSession.captains||{}});
     renderSharedMatch();
     showPanel(sharedMatchPanel);
     startSharedPolling();
@@ -267,7 +326,7 @@ joinSharedMatchNowButton?.addEventListener('click', async () => {
 
 async function openSharedMatch(code) {
   stopSharedPolling();
-  if (!sharedSession || sharedSession.code !== String(code)) sharedSession = { code:String(code), captains:{} };
+  if (!sharedSession || sharedSession.code !== String(code)) { const remembered=knownSharedMatches.find(x=>String(x.code)===String(code)); sharedSession = { code:String(code), captains:remembered?.captains || {}, ownerToken:remembered?.ownerToken || '' }; }
   saveSharedSession();
   showPanel(sharedMatchPanel);
   sharedMatchMessage.textContent='Loading shared match...';
@@ -277,10 +336,19 @@ async function openSharedMatch(code) {
 
 async function refreshSharedMatch() {
   if (!sharedSession?.code) return;
-  const state = await sharedApi({ action:'state', code: sharedSession.code });
-  sharedState = state;
-  renderSharedMatch();
-  sharedMatchMessage.textContent='';
+  const code=String(sharedSession.code);
+  try {
+    const state = await sharedApi({ action:'state', code });
+    sharedState = state;
+    upsertKnownSharedMatch(state.match,{complete:sharedMatchIsComplete(),captains:sharedSession?.captains||{},ownerToken:sharedSession?.ownerToken||''});
+    renderSharedMatch();
+    sharedMatchMessage.textContent='';
+  } catch(error) {
+    if(/match code not found/i.test(String(error?.message||''))){
+      stopSharedPolling(); forgetKnownSharedMatch(code); showPanel(sharedHomePanel); return;
+    }
+    throw error;
+  }
 }
 
 function startSharedPolling() {
@@ -330,6 +398,7 @@ function completedPairResult(aTeam,bTeam,playerCount) {
 
 function renderCompletedMatchSummary() {
   if(!sharedState?.match) return;
+  upsertKnownSharedMatch(sharedState.match,{complete:true,captains:sharedSession?.captains||{}});
   const match=sharedState.match, playerCount=match.playerCount;
   const betValue=match.teamCount===2?10:5;
   completedMatchTitle.textContent=`Match ${match.code}`;
@@ -369,6 +438,10 @@ function renderSharedMatch() {
   sharedMatchTitle.textContent = `${match.teamCount}-team match`;
   sharedMatchMeta.textContent = `${match.playerCount} players per team · 1 Ball / ${secondLabel}`;
   sharedMatchCode.textContent = match.code;
+  if (cancelSharedMatchButton) {
+    const canCancel = Boolean(sharedSession?.ownerToken) && !sharedMatchIsComplete();
+    cancelSharedMatchButton.classList.toggle('hidden', !canCancel);
+  }
   sharedTeams.innerHTML = '';
 
   sharedState.teams.forEach(team => {
@@ -398,6 +471,8 @@ function openSharedClaim(slotNumber) {
   pendingSharedClaimSlot = slotNumber;
   const count=sharedState.match.playerCount;
   sharedClaimTitle.textContent=`Team ${slotNumber}`;
+  if(sharedClaimCode) sharedClaimCode.textContent=sharedState.match.code;
+  if(sharedClaimDate) sharedClaimDate.textContent=formatMatchDate(sharedState.match.createdAt);
   sharedClaimNames.innerHTML=''; sharedClaimMessage.textContent='';
   for (let i=0;i<count;i++) {
     const label=document.createElement('label'); label.className='field';
@@ -414,7 +489,7 @@ claimSharedTeamButton?.addEventListener('click', async () => {
   claimSharedTeamButton.disabled=true; sharedClaimMessage.textContent='Claiming team...';
   try {
     const result=await sharedApi({action:'claim',code:sharedState.match.code,slotNumber:pendingSharedClaimSlot,teamName:teamNameValue,playerNames:names});
-    sharedSession.captains[result.team.id]=result.captainToken; saveSharedSession();
+    sharedSession.captains[result.team.id]=result.captainToken; saveSharedSession(); upsertKnownSharedMatch(sharedState.match,{captains:sharedSession.captains||{},complete:false});
     await refreshSharedMatch();
     openSharedTeamForScoring(result.team);
   } catch(error) { sharedClaimMessage.textContent=error.message; }
@@ -1825,7 +1900,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.3.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.4.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

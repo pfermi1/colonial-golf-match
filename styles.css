@@ -510,3 +510,16 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 #resumeSharedMatch span:last-child {
   font-size:14px;
 }
+
+
+/* v7.4 multiple-match home */
+.shared-resume{display:grid;gap:8px;margin-top:16px}
+.known-match-heading{font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:3px 0}
+.known-match-button{width:100%;display:grid;grid-template-columns:1fr auto;grid-template-areas:"kind code" "date code";text-align:left;gap:2px 12px;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#fff;color:inherit}
+.known-match-button .resume-kind{grid-area:kind;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:900}
+.known-match-button strong{grid-area:date;font-size:16px}
+.known-match-button span:last-child{grid-area:code;align-self:center;font-weight:900;font-size:16px}
+.compact-match-code{margin:0 0 16px}
+
+.danger-button{margin-top:10px;border:1px solid #a33;background:#fff;color:#8f1f1f;font-weight:800;padding:12px 14px;border-radius:12px}
+.danger-button:disabled{opacity:.55}

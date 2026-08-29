@@ -54,11 +54,13 @@
       <div id="sharedTeams" class="shared-teams"></div>
       <div id="sharedLiveComparisons" class="shared-live-comparisons"></div>
       <button id="refreshSharedMatchButton" class="secondary full-width" type="button">Refresh now</button>
+      <button id="cancelSharedMatchButton" class="danger-button full-width hidden" type="button">Cancel unfinished match</button>
       <p id="sharedMatchMessage" class="status" aria-live="polite"></p>
     </section>
 
     <section id="sharedClaimPanel" class="card hidden">
       <div class="review-head"><div><p class="eyebrow">Claim team</p><h2 id="sharedClaimTitle">Team</h2></div><button id="cancelSharedClaimButton" class="secondary" type="button">Cancel</button></div>
+      <div class="match-code-box compact-match-code"><span id="sharedClaimDate">Match</span><strong id="sharedClaimCode">----</strong><small>Tell the other team this code to join the same match.</small></div>
       <div id="sharedClaimNames" class="live-name-fields"></div>
       <button id="claimSharedTeamButton" class="primary full-width" type="button">Begin scoring</button>
       <p class="help compact-help">The first player entered automatically becomes the team name. This phone controls scoring for this team.</p>
@@ -185,7 +187,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.3.3 · Join Code + Match Number</p>
+      <p class="help compact-help">Version 7.4.1 · Cancel Match</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -264,7 +266,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.3.3 · Join Code + Match Number</footer>
+    <footer class="version-footer">Version 7.4.1 · Cancel Match</footer>
   
 
 

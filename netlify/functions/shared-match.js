@@ -18,6 +18,7 @@ exports.handler = async function(event) {
     if (action === 'claim') return await claimTeam(body);
     if (action === 'update') return await updateTeam(body, false);
     if (action === 'confirm') return await updateTeam(body, true);
+    if (action === 'cancel') return await cancelMatch(body);
 
     return reply(400, { error: 'Unknown shared-match action.' });
   } catch (error) {
@@ -32,13 +33,15 @@ async function createMatch(body) {
   if (![4, 5].includes(playerCount)) return reply(400, { error: 'Player count must be 4 or 5.' });
   if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 6) return reply(400, { error: 'Team count must be 2-6.' });
 
+  const ownerToken = crypto.randomBytes(24).toString('hex');
+  const ownerHash = hashToken(ownerToken);
   let match = null;
   for (let attempt = 0; attempt < 12 && !match; attempt++) {
     const code = String(crypto.randomInt(1000, 10000));
     const result = await sb('/rest/v1/colonial_matches', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
-      body: [{ code, player_count: playerCount, team_count: teamCount, status: 'live' }]
+      body: [{ code, player_count: playerCount, team_count: teamCount, status: 'live', cancel_token_hash: ownerHash }]
     }, true);
     if (result.ok && Array.isArray(result.data) && result.data[0]) match = result.data[0];
     else if (result.status !== 409) throw new Error(result.error || 'Could not create match.');
@@ -62,7 +65,7 @@ async function createMatch(body) {
   }, true);
   if (!inserted.ok) throw new Error(inserted.error || 'Could not create team slots.');
 
-  return reply(200, await stateForMatch(match));
+  return reply(200, { ...(await stateForMatch(match)), ownerToken });
 }
 
 async function getState(body) {
@@ -139,6 +142,33 @@ async function updateTeam(body, confirm) {
   if (!updated.ok) throw new Error(updated.error || 'Could not save team scores.');
 
   return reply(200, { team: publicTeam(updated.data[0]), state: await stateForMatch(match) });
+}
+
+async function cancelMatch(body) {
+  const code = String(body.code || '').trim();
+  const ownerToken = String(body.ownerToken || '');
+  if (!/^\d{4}$/.test(code)) return reply(400, { error: 'Enter the 4-digit match code.' });
+  if (!ownerToken) return reply(401, { error: 'Only the phone that created this match can cancel it.' });
+
+  const match = await findMatch(code);
+  if (!match) return reply(404, { error: 'Match code not found.' });
+  if (!match.cancel_token_hash || match.cancel_token_hash !== hashToken(ownerToken)) {
+    return reply(403, { error: 'Only the phone that created this match can cancel it.' });
+  }
+
+  const teamsResult = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}&select=confirmed`, {}, true);
+  if (!teamsResult.ok) throw new Error(teamsResult.error || 'Could not check match status.');
+  const teams = Array.isArray(teamsResult.data) ? teamsResult.data : [];
+  if (teams.length && teams.every(team => Boolean(team.confirmed))) {
+    return reply(409, { error: 'Completed matches cannot be canceled.' });
+  }
+
+  const deletedTeams = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}`, { method: 'DELETE' }, true);
+  if (!deletedTeams.ok) throw new Error(deletedTeams.error || 'Could not remove team scores.');
+  const deletedMatch = await sb(`/rest/v1/colonial_matches?id=eq.${encodeURIComponent(match.id)}`, { method: 'DELETE' }, true);
+  if (!deletedMatch.ok) throw new Error(deletedMatch.error || 'Could not cancel match.');
+
+  return reply(200, { canceled: true, code });
 }
 
 async function findMatch(code) {

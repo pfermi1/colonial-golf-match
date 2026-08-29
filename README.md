@@ -631,3 +631,22 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Join Existing Match now always opens with a blank 4-digit code field.
 - The scoring screen prominently shows the current shared match number so a team can tell another team which code to join.
 - Shared scoring title now includes `Match ####`.
+
+
+## v7.4 Multiple Matches
+- A phone can now remember multiple shared matches instead of having only one mysterious current match.
+- Home shows up to six known matches with date, match number, and Resume/Completed status.
+- Creating a new match does not erase previously known matches.
+- Joining another match does not erase previously known matches.
+- Match-specific captain/scoring keys are remembered with each match on that phone.
+- Claim Team screen now keeps the match date and 4-digit code visible so the first team can tell other teams exactly which match to join without backing out.
+- Join Existing Match still opens blank so an old code is never accidentally reused.
+
+
+## v7.4.1 Cancel Match
+- The phone that creates a new match receives a private owner/cancel key.
+- Unfinished matches show **Cancel unfinished match** only on the creator phone.
+- Canceling permanently removes the match and all team scores from Supabase, so it disappears from every phone on refresh/poll.
+- Completed matches cannot be canceled.
+- Other phones automatically drop a canceled match when they next refresh.
+- Run `supabase-cancel-match-migration.sql` once before deploying this version.
