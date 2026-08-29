@@ -505,3 +505,17 @@ The v6.1.3 GPT-5.6 Sol full-image reader remains intact. Background polling from
 - Scores below 0.90 visual confidence are marked yellow for manual review.
 - No second read, consensus, voting, proofreader, geometry, crop, or automatic score replacement.
 - Confidence is explicitly defined as confidence in the visible handwritten digit, not golf-score plausibility or arithmetic totals.
+
+
+## Version 7.0 - Live Manual Scoring
+
+Primary workflow is now manual live entry after each hole.
+
+- Start a 4-player (1 Ball / 2 Ball) or 5-player (1 Ball / 2+3 Ball) live card.
+- Enter player names once.
+- Tap scores 1-7 for the current hole.
+- Scores auto-save locally after every tap.
+- Jump to any hole and resume an unfinished card after closing/reopening the app.
+- Current-hole 1 Ball and 2 Ball / 2+3 Ball values are calculated immediately.
+- When all 18 holes are complete, Finish & Confirm moves the card into the existing calculated-card and match-comparison engine.
+- Photo reading remains available as an optional secondary path.

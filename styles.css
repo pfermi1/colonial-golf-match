@@ -273,3 +273,91 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
   font-size: 13px;
   line-height: 1.35;
 }
+
+/* Version 7.0: live manual scoring */
+.home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.full-width { width: 100%; }
+.mini-section-heading { margin: 4px 0 2px; display: flex; justify-content: space-between; align-items: baseline; }
+.mini-section-heading strong { color: var(--navy); }
+.live-name-fields { display: grid; gap: 10px; margin: 14px 0; }
+.live-entry-head { margin-bottom: 12px; }
+.live-hole-nav {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8fbfe;
+}
+.live-hole-nav button { min-height: 52px; font-size: 1.6rem; padding: 0; }
+.live-hole-nav strong { display: block; color: var(--navy); font-size: 1.6rem; line-height: 1.05; }
+.live-hole-strip {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 5px;
+  margin: 12px 0 16px;
+}
+.live-hole-chip {
+  min-width: 0;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid #c8d5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+  font-weight: 800;
+}
+.live-hole-chip.complete { background: #e7f3ea; border-color: #9ac4a4; }
+.live-hole-chip.partial { background: #fff4cd; border-color: #d6b643; }
+.live-hole-chip.active { outline: 3px solid rgba(18,59,99,.28); border-color: var(--navy); }
+.live-entry-players { display: grid; gap: 12px; }
+.live-player-row {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.live-player-label { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 9px; }
+.live-player-label strong { font-size: 1.15rem; }
+.live-player-label span { color: var(--muted); font-size: .86rem; font-weight: 700; }
+.live-score-choices { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.live-score-button {
+  min-width: 0;
+  min-height: 50px;
+  padding: 0;
+  border: 1px solid #bfcfdd;
+  border-radius: 11px;
+  background: #f8fbfe;
+  color: var(--navy);
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.live-score-button.selected { background: var(--navy); color: #fff; border-color: var(--navy); box-shadow: 0 0 0 2px rgba(18,59,99,.12); }
+.live-clear-score { margin-top: 7px; border: 0; background: transparent; color: var(--muted); font-weight: 750; padding: 4px 0; }
+.live-calculated {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 16px 0;
+}
+.live-calculated > div, .live-calculated > span, .live-calculated > strong {
+  padding: 12px;
+  border-radius: 12px;
+}
+.live-calculated > div { display: flex; justify-content: space-between; align-items: center; background: #eaf2f9; color: var(--navy); }
+.live-calculated > div strong { font-size: 1.35rem; }
+.live-calculated > span { background: #f4f6f8; color: var(--muted); }
+.live-calculated > strong { background: #f4f6f8; text-align: right; }
+.live-bottom-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.finish-live { margin-top: 10px; }
+.live-draft-card { border-left: 4px solid var(--navy); }
+@media (max-width: 520px) {
+  .home-actions { grid-template-columns: 1fr; }
+  .live-hole-strip { gap: 4px; }
+  .live-hole-chip { min-height: 32px; font-size: .82rem; }
+  .live-score-choices { gap: 4px; }
+  .live-score-button { min-height: 48px; font-size: 1.05rem; border-radius: 10px; }
+}

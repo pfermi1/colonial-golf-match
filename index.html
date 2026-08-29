@@ -11,18 +11,19 @@
   <main class="shell">
     <header class="hero">
       <p class="eyebrow">Colonial Golf Match</p>
-      <h1>Read and build cards</h1>
-      <p>Upload each scorecard, review the scores, then build the 1 Ball / 2 Ball card automatically.</p>
+      <h1>Live scoring</h1>
+      <p>Enter each player’s score as the group finishes a hole. The 1 Ball / 2 Ball or 1 Ball / 2+3 Ball card is calculated automatically.</p>
     </header>
 
     <section id="roundPanel" class="card">
       <div class="review-head">
         <div>
           <p class="eyebrow">Today's round</p>
-          <h2>Confirmed cards</h2>
+          <h2>Live & confirmed cards</h2>
         </div>
         <button id="newRoundButton" class="secondary" type="button">Clear round</button>
       </div>
+      <div id="liveDrafts" class="saved-cards"></div>
       <div id="savedCards" class="saved-cards"></div>
       <div id="matchupsSection" class="matchups-section hidden">
         <div class="section-heading">
@@ -32,7 +33,64 @@
         </div>
         <div id="matchups" class="matchups"></div>
       </div>
-      <button id="addCardButton" class="primary" type="button">Add scorecard</button>
+      <div class="home-actions">
+        <button id="startLiveCardButton" class="primary" type="button">Start live card</button>
+        <button id="addCardButton" class="secondary" type="button">Read photo instead</button>
+      </div>
+    </section>
+
+
+
+    <section id="liveSetupPanel" class="card hidden">
+      <div class="review-head">
+        <div>
+          <p class="eyebrow">Live card setup</p>
+          <h2>Who is playing?</h2>
+        </div>
+        <button id="cancelLiveSetupButton" class="secondary" type="button">Cancel</button>
+      </div>
+      <label class="field">
+        <span>Players on this card</span>
+        <select id="livePlayerCount">
+          <option value="4">4 players — 1 Ball / 2 Ball</option>
+          <option value="5">5 players — 1 Ball / 2+3 Ball</option>
+        </select>
+      </label>
+      <div id="liveNameFields" class="live-name-fields"></div>
+      <p class="help compact-help">The first player becomes the team name. Scores save automatically after every tap.</p>
+      <button id="beginLiveScoringButton" class="primary full-width" type="button">Start Hole 1</button>
+      <p id="liveSetupMessage" class="status" aria-live="polite"></p>
+    </section>
+
+    <section id="liveEntryPanel" class="card hidden">
+      <div class="review-head live-entry-head">
+        <div>
+          <p class="eyebrow">Live scoring</p>
+          <h2 id="liveTeamTitle">Team</h2>
+          <p id="liveProgress" class="help compact-help"></p>
+        </div>
+        <button id="saveExitLiveButton" class="secondary" type="button">Save & exit</button>
+      </div>
+
+      <div class="live-hole-nav">
+        <button id="prevLiveHoleButton" class="secondary" type="button">‹</button>
+        <div>
+          <span class="eyebrow">Current hole</span>
+          <strong id="liveHoleLabel">Hole 1</strong>
+        </div>
+        <button id="nextLiveHoleButton" class="secondary" type="button">›</button>
+      </div>
+
+      <div id="liveHoleStrip" class="live-hole-strip" aria-label="Hole navigation"></div>
+      <div id="liveEntryPlayers" class="live-entry-players"></div>
+      <div id="liveCalculated" class="live-calculated"></div>
+
+      <div class="live-bottom-actions">
+        <button id="prevLiveHoleButtonBottom" class="secondary" type="button">Previous hole</button>
+        <button id="nextLiveHoleButtonBottom" class="primary" type="button">Next hole</button>
+      </div>
+      <button id="finishLiveCardButton" class="primary full-width finish-live" type="button" disabled>Finish & confirm card</button>
+      <p id="liveEntryMessage" class="status" aria-live="polite"></p>
     </section>
 
     <section class="card hidden" id="uploadPanel">
@@ -54,7 +112,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 6.1.6 · GPT-5.6 Single-Pass Confidence Flags</p>
+      <p class="help compact-help">Version 7.0 · Live Manual Scoring</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -123,7 +181,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 6.1.6 · GPT-5.6 Single-Pass Confidence Flags</footer>
+    <footer class="version-footer">Version 7.0 · Live Manual Scoring</footer>
   
 
 

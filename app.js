@@ -65,6 +65,28 @@ const status = document.querySelector('#status');
 const playerCount = document.querySelector('#playerCount');
 const roundPanel = document.querySelector('#roundPanel');
 const uploadPanel = document.querySelector('#uploadPanel');
+const liveSetupPanel = document.querySelector('#liveSetupPanel');
+const liveEntryPanel = document.querySelector('#liveEntryPanel');
+const startLiveCardButton = document.querySelector('#startLiveCardButton');
+const cancelLiveSetupButton = document.querySelector('#cancelLiveSetupButton');
+const livePlayerCount = document.querySelector('#livePlayerCount');
+const liveNameFields = document.querySelector('#liveNameFields');
+const beginLiveScoringButton = document.querySelector('#beginLiveScoringButton');
+const liveSetupMessage = document.querySelector('#liveSetupMessage');
+const liveDraftsEl = document.querySelector('#liveDrafts');
+const liveTeamTitle = document.querySelector('#liveTeamTitle');
+const liveProgress = document.querySelector('#liveProgress');
+const liveHoleLabel = document.querySelector('#liveHoleLabel');
+const liveHoleStrip = document.querySelector('#liveHoleStrip');
+const liveEntryPlayers = document.querySelector('#liveEntryPlayers');
+const liveCalculated = document.querySelector('#liveCalculated');
+const prevLiveHoleButton = document.querySelector('#prevLiveHoleButton');
+const nextLiveHoleButton = document.querySelector('#nextLiveHoleButton');
+const prevLiveHoleButtonBottom = document.querySelector('#prevLiveHoleButtonBottom');
+const nextLiveHoleButtonBottom = document.querySelector('#nextLiveHoleButtonBottom');
+const saveExitLiveButton = document.querySelector('#saveExitLiveButton');
+const finishLiveCardButton = document.querySelector('#finishLiveCardButton');
+const liveEntryMessage = document.querySelector('#liveEntryMessage');
 const reviewPanel = document.querySelector('#reviewPanel');
 const ballCardPanel = document.querySelector('#ballCardPanel');
 const comparisonPanel = document.querySelector('#comparisonPanel');
@@ -110,6 +132,10 @@ let pendingRawPayload = null;
 
 
 const STORAGE_KEY = 'colonialGolfMatchCardsV04';
+const LIVE_DRAFTS_KEY = 'colonialLiveDraftsV70';
+let liveDrafts = loadLiveDrafts();
+let activeLiveDraftId = null;
+let activeLiveHole = 0;
 let imageDataUrl = '';
 let currentData = null;
 let editingCardId = null;
@@ -117,7 +143,327 @@ let activeBallCardId = null;
 let savedCards = loadCards();
 
 renderSavedCards();
-showPanel(roundPanel); // v6.0.2 startup
+renderLiveDrafts();
+renderLiveNameFields();
+showPanel(roundPanel); // v7.0 startup
+
+
+// --- Version 7.0: live manual scoring ---------------------------------------
+startLiveCardButton?.addEventListener('click', () => {
+  liveSetupMessage.textContent = '';
+  renderLiveNameFields();
+  showPanel(liveSetupPanel);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+cancelLiveSetupButton?.addEventListener('click', () => showPanel(roundPanel));
+livePlayerCount?.addEventListener('change', renderLiveNameFields);
+
+beginLiveScoringButton?.addEventListener('click', () => {
+  const count = Number(livePlayerCount.value);
+  const names = [...liveNameFields.querySelectorAll('.live-name-input')]
+    .slice(0, count)
+    .map(input => input.value.trim());
+  if (names.some(name => !name)) {
+    liveSetupMessage.textContent = 'Enter a name for every player before starting.';
+    return;
+  }
+
+  const draft = {
+    id: crypto.randomUUID ? crypto.randomUUID() : `live-${Date.now()}`,
+    playerCount: count,
+    players: names.map(name => ({ name, scores: Array(18).fill('') })),
+    currentHole: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  liveDrafts.push(draft);
+  saveLiveDrafts();
+  openLiveDraft(draft.id);
+});
+
+saveExitLiveButton?.addEventListener('click', () => {
+  persistActiveLiveDraft();
+  activeLiveDraftId = null;
+  renderLiveDrafts();
+  showPanel(roundPanel);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+prevLiveHoleButton?.addEventListener('click', () => changeLiveHole(-1));
+nextLiveHoleButton?.addEventListener('click', () => changeLiveHole(1));
+prevLiveHoleButtonBottom?.addEventListener('click', () => changeLiveHole(-1));
+nextLiveHoleButtonBottom?.addEventListener('click', () => changeLiveHole(1));
+
+finishLiveCardButton?.addEventListener('click', () => {
+  const draft = getActiveLiveDraft();
+  if (!draft) return;
+  if (!isLiveDraftComplete(draft)) {
+    liveEntryMessage.textContent = 'Every player needs a score on all 18 holes before the card can be confirmed.';
+    return;
+  }
+
+  const players = draft.players.map(player => ({
+    name: player.name,
+    scores: player.scores.map(Number),
+    uncertainHoles: []
+  }));
+  const card = {
+    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    label: players[0].name,
+    playerCount: players.length,
+    players,
+    ballScores: calculateBallScores(players),
+    photoDataUrl: '',
+    confirmedAt: new Date().toISOString(),
+    entryMode: 'live-manual'
+  };
+  savedCards.push(card);
+  saveCards();
+  liveDrafts = liveDrafts.filter(item => item.id !== draft.id);
+  saveLiveDrafts();
+  activeLiveDraftId = null;
+  renderLiveDrafts();
+  renderSavedCards();
+  showPanel(roundPanel);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+function renderLiveNameFields() {
+  if (!liveNameFields || !livePlayerCount) return;
+  const count = Number(livePlayerCount.value || 4);
+  const previous = [...liveNameFields.querySelectorAll('.live-name-input')].map(input => input.value);
+  liveNameFields.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const label = document.createElement('label');
+    label.className = 'field';
+    const span = document.createElement('span');
+    span.textContent = i === 0 ? `Player ${i + 1} — team name` : `Player ${i + 1}`;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.className = 'live-name-input';
+    input.placeholder = i === 0 ? 'Paul' : 'Name';
+    input.value = previous[i] || '';
+    label.append(span, input);
+    liveNameFields.appendChild(label);
+  }
+}
+
+function loadLiveDrafts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LIVE_DRAFTS_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.map(draft => ({
+      ...draft,
+      currentHole: Math.max(0, Math.min(17, Number(draft.currentHole) || 0)),
+      players: Array.isArray(draft.players) ? draft.players.map(player => ({
+        name: String(player?.name || ''),
+        scores: Array.from({ length: 18 }, (_, i) => {
+          const n = Number(player?.scores?.[i]);
+          return Number.isInteger(n) && n >= 1 && n <= 7 ? n : '';
+        })
+      })) : []
+    })).filter(draft => draft.players.length === 4 || draft.players.length === 5);
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveLiveDrafts() {
+  try { localStorage.setItem(LIVE_DRAFTS_KEY, JSON.stringify(liveDrafts)); } catch (_) {}
+}
+
+function getActiveLiveDraft() {
+  return liveDrafts.find(draft => draft.id === activeLiveDraftId) || null;
+}
+
+function persistActiveLiveDraft() {
+  const draft = getActiveLiveDraft();
+  if (!draft) return;
+  draft.currentHole = activeLiveHole;
+  draft.updatedAt = new Date().toISOString();
+  saveLiveDrafts();
+}
+
+function renderLiveDrafts() {
+  if (!liveDraftsEl) return;
+  liveDraftsEl.innerHTML = '';
+  if (!liveDrafts.length) return;
+
+  const heading = document.createElement('div');
+  heading.className = 'mini-section-heading';
+  heading.innerHTML = '<span class="eyebrow">In progress</span><strong>Live cards</strong>';
+  liveDraftsEl.appendChild(heading);
+
+  liveDrafts.forEach(draft => {
+    const entered = countEnteredLiveScores(draft);
+    const total = draft.playerCount * 18;
+    const lastComplete = lastCompletedHole(draft);
+    const item = document.createElement('article');
+    item.className = 'saved-card live-draft-card';
+    item.innerHTML = `
+      <div>
+        <h3>Team ${escapeHtml(teamName(draft.players[0]?.name || 'Unnamed'))}</h3>
+        <p>${draft.playerCount} players · ${entered}/${total} scores · through hole ${lastComplete || 0}</p>
+      </div>
+      <div class="saved-card-actions">
+        <button class="primary continue-live" type="button">Continue</button>
+        <button class="danger remove-live" type="button">Remove</button>
+      </div>`;
+    item.querySelector('.continue-live').addEventListener('click', () => openLiveDraft(draft.id));
+    item.querySelector('.remove-live').addEventListener('click', () => {
+      if (window.confirm(`Remove the live card for Team ${teamName(draft.players[0]?.name || 'Unnamed')}?`)) {
+        liveDrafts = liveDrafts.filter(item => item.id !== draft.id);
+        saveLiveDrafts();
+        renderLiveDrafts();
+      }
+    });
+    liveDraftsEl.appendChild(item);
+  });
+}
+
+function openLiveDraft(id) {
+  const draft = liveDrafts.find(item => item.id === id);
+  if (!draft) return;
+  activeLiveDraftId = id;
+  activeLiveHole = Math.max(0, Math.min(17, Number(draft.currentHole) || 0));
+  liveEntryMessage.textContent = '';
+  renderLiveEntry();
+  showPanel(liveEntryPanel);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderLiveEntry() {
+  const draft = getActiveLiveDraft();
+  if (!draft) return;
+  liveTeamTitle.textContent = `Team ${teamName(draft.players[0]?.name || 'Unnamed')}`;
+  liveHoleLabel.textContent = `Hole ${activeLiveHole + 1}`;
+  const entered = countEnteredLiveScores(draft);
+  const total = draft.playerCount * 18;
+  liveProgress.textContent = `${draft.playerCount} players · ${entered}/${total} scores entered · saves automatically`;
+
+  renderLiveHoleStrip(draft);
+  liveEntryPlayers.innerHTML = '';
+  draft.players.forEach((player, playerIndex) => {
+    const row = document.createElement('section');
+    row.className = 'live-player-row';
+    const top = document.createElement('div');
+    top.className = 'live-player-label';
+    const name = document.createElement('strong');
+    name.textContent = player.name;
+    const current = document.createElement('span');
+    current.textContent = player.scores[activeLiveHole] ? `Score ${player.scores[activeLiveHole]}` : 'Tap score';
+    top.append(name, current);
+
+    const choices = document.createElement('div');
+    choices.className = 'live-score-choices';
+    for (let score = 1; score <= 7; score++) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'live-score-button';
+      button.textContent = String(score);
+      if (Number(player.scores[activeLiveHole]) === score) button.classList.add('selected');
+      button.setAttribute('aria-label', `${player.name}, hole ${activeLiveHole + 1}, score ${score}`);
+      button.addEventListener('click', () => setLiveScore(playerIndex, score));
+      choices.appendChild(button);
+    }
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'live-clear-score';
+    clear.textContent = 'Clear';
+    clear.addEventListener('click', () => setLiveScore(playerIndex, ''));
+
+    row.append(top, choices, clear);
+    liveEntryPlayers.appendChild(row);
+  });
+
+  renderLiveCalculated(draft);
+  const complete = isLiveDraftComplete(draft);
+  finishLiveCardButton.disabled = !complete;
+  finishLiveCardButton.textContent = complete ? 'Finish & confirm card' : `Finish & confirm card (${entered}/${total})`;
+  prevLiveHoleButton.disabled = activeLiveHole === 0;
+  prevLiveHoleButtonBottom.disabled = activeLiveHole === 0;
+  nextLiveHoleButton.disabled = activeLiveHole === 17;
+  nextLiveHoleButtonBottom.disabled = activeLiveHole === 17;
+  nextLiveHoleButtonBottom.textContent = activeLiveHole === 17 ? 'Hole 18' : 'Next hole';
+}
+
+function setLiveScore(playerIndex, score) {
+  const draft = getActiveLiveDraft();
+  if (!draft || !draft.players[playerIndex]) return;
+  draft.players[playerIndex].scores[activeLiveHole] = score === '' ? '' : Number(score);
+  draft.currentHole = activeLiveHole;
+  draft.updatedAt = new Date().toISOString();
+  saveLiveDrafts();
+  renderLiveEntry();
+}
+
+function changeLiveHole(delta) {
+  const next = Math.max(0, Math.min(17, activeLiveHole + delta));
+  if (next === activeLiveHole) return;
+  activeLiveHole = next;
+  persistActiveLiveDraft();
+  renderLiveEntry();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderLiveHoleStrip(draft) {
+  liveHoleStrip.innerHTML = '';
+  for (let hole = 0; hole < 18; hole++) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = String(hole + 1);
+    button.className = 'live-hole-chip';
+    const filled = draft.players.filter(player => player.scores[hole] !== '').length;
+    if (filled === draft.playerCount) button.classList.add('complete');
+    else if (filled > 0) button.classList.add('partial');
+    if (hole === activeLiveHole) button.classList.add('active');
+    button.title = `${filled}/${draft.playerCount} scores entered`;
+    button.addEventListener('click', () => {
+      activeLiveHole = hole;
+      persistActiveLiveDraft();
+      renderLiveEntry();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    liveHoleStrip.appendChild(button);
+  }
+}
+
+function renderLiveCalculated(draft) {
+  const values = draft.players.map(player => player.scores[activeLiveHole]);
+  const complete = values.every(value => value !== '');
+  const secondLabel = draft.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+  if (!complete) {
+    const missing = draft.players.filter(player => player.scores[activeLiveHole] === '').map(player => player.name);
+    liveCalculated.innerHTML = `<span>Hole ${activeLiveHole + 1}</span><strong>Waiting on ${escapeHtml(missing.join(', '))}</strong>`;
+    return;
+  }
+  const sorted = values.map(Number).sort((a,b) => a-b);
+  const oneBall = sorted[0];
+  const second = draft.playerCount === 5 ? sorted[1] + sorted[2] : sorted[1];
+  liveCalculated.innerHTML = `
+    <div><span>1 Ball</span><strong>${oneBall}</strong></div>
+    <div><span>${secondLabel}</span><strong>${second}</strong></div>`;
+}
+
+function countEnteredLiveScores(draft) {
+  return draft.players.reduce((sum, player) => sum + player.scores.filter(score => score !== '').length, 0);
+}
+
+function isLiveDraftComplete(draft) {
+  return draft.players.length === draft.playerCount && draft.players.every(player => player.name && player.scores.every(score => score !== ''));
+}
+
+function lastCompletedHole(draft) {
+  let last = 0;
+  for (let hole = 0; hole < 18; hole++) {
+    if (draft.players.every(player => player.scores[hole] !== '')) last = hole + 1;
+    else break;
+  }
+  return last;
+}
+// ---------------------------------------------------------------------------
 
 addCardButton.addEventListener('click', () => {
   resetUpload();
@@ -136,7 +482,8 @@ newRoundButton.addEventListener('click', () => {
     savedCards = [];
     saveCards();
     renderSavedCards();
-showPanel(roundPanel); // v6.0.2 startup
+    renderLiveDrafts();
+showPanel(roundPanel); // v7.0 startup
   }
 });
 backToCardsButton.addEventListener('click', () => showPanel(roundPanel));
@@ -259,7 +606,8 @@ confirmButton.addEventListener('click', () => {
       confirmButton.textContent = 'Confirm card';
       resetUpload({ keepEditing: true });
       renderSavedCards();
-showPanel(roundPanel); // v6.0.2 startup
+    renderLiveDrafts();
+showPanel(roundPanel); // v7.0 startup
       renderBallCard(updated);
       return;
     }
@@ -292,7 +640,7 @@ closeDialog.addEventListener('click', () => photoDialog.close());
 closeHoleDialog.addEventListener('click', () => holeDialog.close());
 
 function showPanel(panel) {
-  [roundPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
+  [roundPanel, liveSetupPanel, liveEntryPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
     .filter(Boolean)
     .forEach(item => item.classList.add('hidden'));
   if (panel) panel.classList.remove('hidden');
@@ -452,7 +800,8 @@ function renderSavedCards() {
         savedCards = savedCards.filter(saved => saved.id !== card.id);
         saveCards();
         renderSavedCards();
-showPanel(roundPanel); // v6.0.2 startup
+    renderLiveDrafts();
+showPanel(roundPanel); // v7.0 startup
       }
     });
     savedCardsEl.appendChild(item);
@@ -952,7 +1301,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v6.1.3 diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.0 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 
