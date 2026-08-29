@@ -15,6 +15,57 @@
       <p>Enter each player’s score as the group finishes a hole. The 1 Ball / 2 Ball or 1 Ball / 2+3 Ball card is calculated automatically.</p>
     </header>
 
+    <section id="sharedHomePanel" class="card shared-home-card">
+      <div class="review-head">
+        <div>
+          <p class="eyebrow">Shared match</p>
+          <h2>Captains on separate phones</h2>
+          <p>One person creates the match. Each captain joins the same 4-digit code and can enter only their own team's scores.</p>
+        </div>
+      </div>
+      <div class="shared-home-actions">
+        <button id="createSharedMatchButton" class="primary" type="button">Create shared match</button>
+        <button id="joinSharedMatchButton" class="secondary" type="button">Join match</button>
+      </div>
+      <div id="resumeSharedMatch" class="shared-resume"></div>
+    </section>
+
+    <section id="sharedCreatePanel" class="card hidden">
+      <div class="review-head"><div><p class="eyebrow">Create match</p><h2>Set up the round</h2></div><button id="cancelSharedCreateButton" class="secondary" type="button">Cancel</button></div>
+      <label class="field"><span>Game format</span><select id="sharedPlayerCount"><option value="4">4 players — 1 Ball / 2 Ball</option><option value="5">5 players — 1 Ball / 2+3 Ball</option></select></label>
+      <label class="field"><span>Number of teams</span><select id="sharedTeamCount"><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option><option value="5">5 teams</option><option value="6">6 teams</option></select></label>
+      <button id="createSharedMatchNowButton" class="primary full-width" type="button">Create match code</button>
+      <p id="sharedCreateMessage" class="status" aria-live="polite"></p>
+    </section>
+
+    <section id="sharedJoinPanel" class="card hidden">
+      <div class="review-head"><div><p class="eyebrow">Join match</p><h2>Enter the match code</h2></div><button id="cancelSharedJoinButton" class="secondary" type="button">Cancel</button></div>
+      <label class="field"><span>4-digit match code</span><input id="sharedJoinCode" inputmode="numeric" maxlength="4" placeholder="4827"></label>
+      <button id="joinSharedMatchNowButton" class="primary full-width" type="button">Open match</button>
+      <p id="sharedJoinMessage" class="status" aria-live="polite"></p>
+    </section>
+
+    <section id="sharedMatchPanel" class="card hidden">
+      <div class="review-head">
+        <div><p class="eyebrow">Shared match</p><h2 id="sharedMatchTitle">Match</h2><p id="sharedMatchMeta" class="help compact-help"></p></div>
+        <button id="leaveSharedMatchButton" class="secondary" type="button">Home</button>
+      </div>
+      <div class="match-code-box"><span>Match code</span><strong id="sharedMatchCode">----</strong><small>Give this code to every team captain.</small></div>
+      <div id="sharedTeams" class="shared-teams"></div>
+      <div id="sharedLiveComparisons" class="shared-live-comparisons"></div>
+      <button id="refreshSharedMatchButton" class="secondary full-width" type="button">Refresh now</button>
+      <p id="sharedMatchMessage" class="status" aria-live="polite"></p>
+    </section>
+
+    <section id="sharedClaimPanel" class="card hidden">
+      <div class="review-head"><div><p class="eyebrow">Claim team</p><h2 id="sharedClaimTitle">Team</h2></div><button id="cancelSharedClaimButton" class="secondary" type="button">Cancel</button></div>
+      <label class="field"><span>Team name</span><input id="sharedTeamName" placeholder="Paul"></label>
+      <div id="sharedClaimNames" class="live-name-fields"></div>
+      <button id="claimSharedTeamButton" class="primary full-width" type="button">I am this team's captain</button>
+      <p class="help compact-help">This phone receives the captain key for this team. Other phones can watch the match but cannot edit this team's scores.</p>
+      <p id="sharedClaimMessage" class="status" aria-live="polite"></p>
+    </section>
+
     <section id="roundPanel" class="card">
       <div class="review-head">
         <div>
@@ -135,7 +186,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.1 · Bet Card Verification</p>
+      <p class="help compact-help">Version 7.2 · Shared Match Foundation</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -204,7 +255,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.1 · Bet Card Verification</footer>
+    <footer class="version-footer">Version 7.2 · Shared Match Foundation</footer>
   
 
 

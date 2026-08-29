@@ -540,3 +540,27 @@ New end-of-round confirmation flow:
 - Once confirmed, the team enters the confirmed-card pool and is automatically compared pair-by-pair with every other confirmed team using the same player-count/game format.
 
 Important: v7.1 is still local-device storage. Cross-device captain sharing/live synchronization requires a shared backend and is not included in this build.
+
+
+## v7.2 Shared Match Foundation
+
+Adds real multi-phone shared matches using Supabase + Netlify functions.
+
+Flow:
+1. One player creates a shared match and receives a 4-digit code.
+2. Each captain opens the same deployed app on their own phone and joins that code.
+3. Captains claim one open team slot. The phone receives a private captain token stored only in that browser.
+4. A captain can score only the team attached to that token.
+5. Every score tap autosaves locally and syncs to the shared match.
+6. Every phone can view team progress and live head-to-head 1 Ball / 2 Ball or 2+3 Ball running states.
+7. End-of-round bet-card verification remains required before a team is confirmed.
+8. Confirmed teams are locked; when two teams are confirmed the existing final match comparison is available.
+
+### One-time Supabase setup
+Run `supabase-shared-match.sql` in the Supabase SQL Editor.
+
+In Netlify Site configuration -> Environment variables, add:
+- `SUPABASE_URL` = your Supabase project URL
+- `SUPABASE_SERVICE_ROLE_KEY` = the service-role key for that project
+
+The service-role key stays server-side in Netlify functions. It is never included in browser JavaScript.
