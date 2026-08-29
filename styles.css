@@ -471,3 +471,9 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 .shared-home-card { margin-top: 0; }
 .shared-home-actions { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 @media (max-width:560px){ .shared-home-actions{grid-template-columns:1fr;} }
+
+.shared-score-explicit{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:7px;width:100%;margin-top:3px}
+.shared-score-explicit b{font-size:12px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shared-score-explicit b:first-child{text-align:right}.shared-score-explicit b:last-child{text-align:left}
+.shared-score-explicit em{font-style:normal;font-size:21px;font-weight:900;white-space:nowrap}
+.shared-score-waiting{font-size:14px}

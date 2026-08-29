@@ -569,3 +569,15 @@ The service-role key stays server-side in Netlify functions. It is never include
 ## v7.2.1 Shared Match Lobby
 
 The shared-match lobby is now the actual startup screen. The old local Live & Confirmed Cards panel is hidden on launch so a captain is first asked to Create New Match or Join Existing Match. Existing local drafts are preserved in browser storage but are not shown on the shared-match home screen. Shared navigation (Cancel/Home) returns to the shared lobby.
+
+
+## v7.2.2
+- Fixes live press progression. When a side reaches 2-0 and the automatic press begins, the very next won hole now immediately changes the two-bet state. Example: Team A reaches 2-0, Team B wins the next hole, display becomes 1-1.
+- Removes the separate captain/team-name field from the shared claim flow.
+- The first player entered automatically becomes the team name.
+- Existing shared matches are also displayed using the first player as the team name, so older test matches do not need to be recreated just to test the naming change.
+
+## v7.2.3
+- Live match rows now show which team owns each number, e.g. `Ron 2 — 0 Steve`.
+- Applies to both 1 Ball and 2 Ball / 2+3 Ball.
+- No extra press wording is shown; 2-0 remains the group's automatic press cue.

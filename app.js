@@ -90,7 +90,6 @@ const leaveSharedMatchButton = document.querySelector('#leaveSharedMatchButton')
 const sharedMatchMessage = document.querySelector('#sharedMatchMessage');
 const resumeSharedMatch = document.querySelector('#resumeSharedMatch');
 const sharedClaimTitle = document.querySelector('#sharedClaimTitle');
-const sharedTeamName = document.querySelector('#sharedTeamName');
 const sharedClaimNames = document.querySelector('#sharedClaimNames');
 const claimSharedTeamButton = document.querySelector('#claimSharedTeamButton');
 const cancelSharedClaimButton = document.querySelector('#cancelSharedClaimButton');
@@ -191,7 +190,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.2.1 shared-first startup
+showPanel(sharedHomePanel); // v7.2.3 shared-first startup
 
 
 
@@ -279,6 +278,11 @@ function startSharedPolling() {
 }
 function stopSharedPolling() { if (sharedPollTimer) clearInterval(sharedPollTimer); sharedPollTimer=null; }
 
+function sharedDisplayTeamName(team) {
+  const first = Array.isArray(team?.playerNames) ? String(team.playerNames[0] || '').trim() : '';
+  return first || String(team?.teamName || '').trim() || 'Open team';
+}
+
 function renderSharedMatch() {
   if (!sharedState?.match || !sharedTeams) return;
   const match = sharedState.match;
@@ -295,7 +299,7 @@ function renderSharedMatch() {
     const through = sharedTeamThrough(team, match.playerCount);
     const status = !team.claimed ? 'Waiting for captain' : team.confirmed ? '✓ Confirmed' : `Live · through ${through}`;
     const playerText = team.playerNames?.length ? team.playerNames.join(', ') : `Team slot ${team.slotNumber}`;
-    item.innerHTML = `<div class="shared-team-main"><span class="eyebrow">Team ${team.slotNumber}</span><h3>${escapeHtml(team.teamName || 'Open team')}</h3><p>${escapeHtml(playerText)}</p><strong class="shared-team-status">${status}</strong></div><div class="saved-card-actions"></div>`;
+    item.innerHTML = `<div class="shared-team-main"><span class="eyebrow">Team ${team.slotNumber}</span><h3>${escapeHtml(team.claimed ? sharedDisplayTeamName(team) : 'Open team')}</h3><p>${escapeHtml(playerText)}</p><strong class="shared-team-status">${status}</strong></div><div class="saved-card-actions"></div>`;
     const actions=item.querySelector('.saved-card-actions');
     if (!team.claimed) {
       const claim=document.createElement('button'); claim.type='button'; claim.className='primary'; claim.textContent='Claim team'; claim.addEventListener('click',()=>openSharedClaim(team.slotNumber)); actions.appendChild(claim);
@@ -315,19 +319,19 @@ function openSharedClaim(slotNumber) {
   pendingSharedClaimSlot = slotNumber;
   const count=sharedState.match.playerCount;
   sharedClaimTitle.textContent=`Team ${slotNumber}`;
-  sharedTeamName.value=''; sharedClaimNames.innerHTML=''; sharedClaimMessage.textContent='';
+  sharedClaimNames.innerHTML=''; sharedClaimMessage.textContent='';
   for (let i=0;i<count;i++) {
     const label=document.createElement('label'); label.className='field';
-    label.innerHTML=`<span>Player ${i+1}${i===0?' — captain/team name':''}</span><input class="shared-claim-name" autocomplete="off" placeholder="${i===0?'Paul':'Name'}">`;
+    label.innerHTML=`<span>Player ${i+1}${i===0?' — team name':''}</span><input class="shared-claim-name" autocomplete="off" placeholder="${i===0?'Paul':'Name'}">`;
     sharedClaimNames.appendChild(label);
   }
   showPanel(sharedClaimPanel);
 }
 
 claimSharedTeamButton?.addEventListener('click', async () => {
-  const teamNameValue=sharedTeamName.value.trim();
   const names=[...sharedClaimNames.querySelectorAll('.shared-claim-name')].map(x=>x.value.trim());
-  if (!teamNameValue || names.some(n=>!n)) { sharedClaimMessage.textContent='Enter the team name and every player.'; return; }
+  if (names.some(n=>!n)) { sharedClaimMessage.textContent='Enter every player.'; return; }
+  const teamNameValue=names[0];
   claimSharedTeamButton.disabled=true; sharedClaimMessage.textContent='Claiming team...';
   try {
     const result=await sharedApi({action:'claim',code:sharedState.match.code,slotNumber:pendingSharedClaimSlot,teamName:teamNameValue,playerNames:names});
@@ -381,7 +385,7 @@ function sharedTeamThrough(team, playerCount) {
 function sharedTeamCard(team, playerCount) {
   if (!team.claimed) return null;
   const players=team.playerNames.map((name,i)=>({name,scores:Array.from({length:18},(_,h)=>{const v=team.scores?.[i]?.[h];return v===null||v===undefined?'':Number(v);})}));
-  return {id:team.id,label:team.teamName||players[0]?.name||`Team ${team.slotNumber}`,playerCount,players,ballScores:calculatePartialBallScores(players)};
+  return {id:team.id,label:players[0]?.name||team.teamName||`Team ${team.slotNumber}`,playerCount,players,ballScores:calculatePartialBallScores(players)};
 }
 function calculatePartialBallScores(players) {
   const oneBall=Array(18).fill(null), secondGame=Array(18).fill(null);
@@ -396,12 +400,18 @@ function renderSharedLiveComparisons() {
   for(let i=0;i<teams.length;i++) for(let j=i+1;j<teams.length;j++) {
     const a=teams[i],b=teams[j], common=Math.min(sharedTeamThrough(a.team,sharedState.match.playerCount),sharedTeamThrough(b.team,sharedState.match.playerCount));
     const item=document.createElement('article'); item.className='shared-comparison-card';
-    if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(a.team.teamName)} vs Team ${escapeHtml(b.team.teamName)}</h3><p>Waiting for both teams to finish Hole 1.</p>`; }
+    if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(sharedDisplayTeamName(a.team))} vs Team ${escapeHtml(sharedDisplayTeamName(b.team))}</h3><p>Waiting for both teams to finish Hole 1.</p>`; }
     else {
       const one=runningSharedState(a.card.ballScores.oneBall,b.card.ballScores.oneBall,common);
       const two=runningSharedState(a.card.ballScores.secondGame,b.card.ballScores.secondGame,common);
       const secondLabel=sharedState.match.playerCount===5?'2+3 Ball':'2 Ball';
-      item.innerHTML=`<h3>Team ${escapeHtml(a.team.teamName)} vs Team ${escapeHtml(b.team.teamName)}</h3><p>Through common hole ${common}</p><div class="shared-running"><div><span>1 Ball</span><strong>${escapeHtml(one)}</strong></div><div><span>${secondLabel}</span><strong>${escapeHtml(two)}</strong></div></div>`;
+      const leftName=sharedDisplayTeamName(a.team), rightName=sharedDisplayTeamName(b.team);
+      const formatSharedScore=(state)=>{
+        if(state==='Waiting') return '<span class="shared-score-waiting">Waiting</span>';
+        const parts=String(state).split('-');
+        return `<span class="shared-score-explicit"><b>${escapeHtml(leftName)}</b><em>${escapeHtml(parts[0]||'0')} — ${escapeHtml(parts[1]||'0')}</em><b>${escapeHtml(rightName)}</b></span>`;
+      };
+      item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Through common hole ${common}</p><div class="shared-running"><div><span>1 Ball</span><strong>${formatSharedScore(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatSharedScore(two)}</strong></div></div>`;
       if(a.team.confirmed&&b.team.confirmed){ const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='View final match';btn.addEventListener('click',()=>renderComparison(a.card,b.card));item.appendChild(btn); }
     }
     sharedLiveComparisons.appendChild(item);
@@ -1351,7 +1361,6 @@ function calculateNineMatch(holeResults, labelA, labelB) {
   let pressAfterHole = null;
   let pressStateIndex = 4; // 4 = 1-1, 5 = 2-0, 3 = 0-2
   let pressLeader = 0;
-  let freshPress = false;
   const states = [];
 
   holeResults.forEach((delta, index) => {
@@ -1365,18 +1374,12 @@ function calculateNineMatch(holeResults, labelA, labelB) {
         pressAfterHole = index + 1;
         pressLeader = Math.sign(prePressLead);
         pressStateIndex = pressLeader > 0 ? 5 : 3;
-        freshPress = true;
         pressJustStarted = true;
       }
     } else if (delta !== 0) {
-      // First loss after the press starts leaves the call at 2-0 (or 0-2).
-      // After that, each won hole advances through the Colonial call sequence.
-      if (freshPress && delta === -pressLeader) {
-        freshPress = false;
-      } else {
-        pressStateIndex += delta;
-        freshPress = false;
-      }
+      // Once the press starts, every subsequent won hole moves the two-bet state.
+      // Example: 2-0 press -> trailing team wins next hole -> 1-1.
+      pressStateIndex += delta;
     }
 
     states.push({
@@ -1722,7 +1725,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.2.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.2.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

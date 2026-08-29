@@ -1,6 +1,6 @@
 {
   "name": "colonial-golf-match",
-  "version": "7.2.1",
+  "version": "7.2.3",
   "private": true,
   "description": "AI-assisted handwritten golf scorecard reader and Colonial match calculator.",
   "engines": {
