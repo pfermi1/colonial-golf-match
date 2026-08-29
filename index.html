@@ -19,13 +19,13 @@
       <div class="review-head">
         <div>
           <p class="eyebrow">Shared match</p>
-          <h2>Captains on separate phones</h2>
-          <p>One person creates the match. Each captain joins the same 4-digit code and can enter only their own team's scores.</p>
+          <h2>Create or join today's match</h2>
+          <p>One captain creates the match and shares the 4-digit code. Every other captain joins that match from their own phone, claims one team, and can edit only that team.</p>
         </div>
       </div>
       <div class="shared-home-actions">
-        <button id="createSharedMatchButton" class="primary" type="button">Create shared match</button>
-        <button id="joinSharedMatchButton" class="secondary" type="button">Join match</button>
+        <button id="createSharedMatchButton" class="primary" type="button">Create New Match</button>
+        <button id="joinSharedMatchButton" class="secondary" type="button">Join Existing Match</button>
       </div>
       <div id="resumeSharedMatch" class="shared-resume"></div>
     </section>
@@ -39,7 +39,7 @@
     </section>
 
     <section id="sharedJoinPanel" class="card hidden">
-      <div class="review-head"><div><p class="eyebrow">Join match</p><h2>Enter the match code</h2></div><button id="cancelSharedJoinButton" class="secondary" type="button">Cancel</button></div>
+      <div class="review-head"><div><p class="eyebrow">Join Existing Match</p><h2>Enter the match code</h2></div><button id="cancelSharedJoinButton" class="secondary" type="button">Cancel</button></div>
       <label class="field"><span>4-digit match code</span><input id="sharedJoinCode" inputmode="numeric" maxlength="4" placeholder="4827"></label>
       <button id="joinSharedMatchNowButton" class="primary full-width" type="button">Open match</button>
       <p id="sharedJoinMessage" class="status" aria-live="polite"></p>
@@ -66,7 +66,7 @@
       <p id="sharedClaimMessage" class="status" aria-live="polite"></p>
     </section>
 
-    <section id="roundPanel" class="card">
+    <section id="roundPanel" class="card hidden">
       <div class="review-head">
         <div>
           <p class="eyebrow">Today's round</p>
@@ -186,7 +186,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.2 · Shared Match Foundation</p>
+      <p class="help compact-help">Version 7.2.1 · Shared Match Lobby</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -255,7 +255,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.2 · Shared Match Foundation</footer>
+    <footer class="version-footer">Version 7.2.1 · Shared Match Lobby</footer>
   
 
 

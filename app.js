@@ -191,7 +191,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(roundPanel); // v7.2 startup
+showPanel(sharedHomePanel); // v7.2.1 shared-first startup
 
 
 
@@ -217,9 +217,9 @@ function renderSharedResume() {
 
 createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; showPanel(sharedCreatePanel); });
 joinSharedMatchButton?.addEventListener('click', () => { sharedJoinMessage.textContent=''; sharedJoinCode.value=sharedSession?.code || ''; showPanel(sharedJoinPanel); });
-cancelSharedCreateButton?.addEventListener('click', () => showPanel(roundPanel));
-cancelSharedJoinButton?.addEventListener('click', () => showPanel(roundPanel));
-leaveSharedMatchButton?.addEventListener('click', () => { stopSharedPolling(); showPanel(roundPanel); });
+cancelSharedCreateButton?.addEventListener('click', () => showPanel(sharedHomePanel));
+cancelSharedJoinButton?.addEventListener('click', () => showPanel(sharedHomePanel));
+leaveSharedMatchButton?.addEventListener('click', () => { stopSharedPolling(); renderSharedResume(); showPanel(sharedHomePanel); });
 refreshSharedMatchButton?.addEventListener('click', () => refreshSharedMatch());
 cancelSharedClaimButton?.addEventListener('click', () => { renderSharedMatch(); showPanel(sharedMatchPanel); });
 
@@ -1722,7 +1722,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.2 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.2.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 
@@ -1746,16 +1746,16 @@ continueFromCellDiagnosticButton?.addEventListener('click', () => {
 
 window.addEventListener('error', (event) => {
   try {
-    if (roundPanel) {
-      roundPanel.classList.remove('hidden');
+    if (sharedHomePanel) {
+      sharedHomePanel.classList.remove('hidden');
     }
     const existing = document.querySelector('#startupError');
-    if (!existing && roundPanel) {
+    if (!existing && sharedHomePanel) {
       const p = document.createElement('p');
       p.id = 'startupError';
       p.className = 'status';
       p.textContent = `App startup error: ${event.message || 'unknown JavaScript error'}`;
-      roundPanel.prepend(p);
+      sharedHomePanel.prepend(p);
     }
   } catch (_) {}
 });

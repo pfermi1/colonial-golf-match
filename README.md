@@ -564,3 +564,8 @@ In Netlify Site configuration -> Environment variables, add:
 - `SUPABASE_SERVICE_ROLE_KEY` = the service-role key for that project
 
 The service-role key stays server-side in Netlify functions. It is never included in browser JavaScript.
+
+
+## v7.2.1 Shared Match Lobby
+
+The shared-match lobby is now the actual startup screen. The old local Live & Confirmed Cards panel is hidden on launch so a captain is first asked to Create New Match or Join Existing Match. Existing local drafts are preserved in browser storage but are not shown on the shared-match home screen. Shared navigation (Cancel/Home) returns to the shared lobby.
