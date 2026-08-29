@@ -621,3 +621,8 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Home/resume button now shows Today's Match or Completed Match, a friendly date such as `Aug 29, 2026`, and `Match 7061`.
 - Completed Match Summary also shows the friendly match date.
 - The 4-digit code remains unchanged for joining another phone.
+
+## v7.3.2
+- Fixes a startup JavaScript error introduced in v7.3.1.
+- Create New Match and Join Existing Match buttons work again.
+- Keeps the separate friendly date and 4-digit match number display from v7.3.1.

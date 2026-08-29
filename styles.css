@@ -491,22 +491,22 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 
 
 /* v7.3.1 dated shared-match home */
-#sharedResumeButton {
+#resumeSharedMatch {
   display:flex;
   flex-direction:column;
   align-items:center;
   gap:2px;
   line-height:1.15;
 }
-#sharedResumeButton .resume-kind {
+#resumeSharedMatch .resume-kind {
   font-size:11px;
   text-transform:uppercase;
   letter-spacing:.08em;
   opacity:.72;
 }
-#sharedResumeButton strong {
+#resumeSharedMatch strong {
   font-size:17px;
 }
-#sharedResumeButton span:last-child {
+#resumeSharedMatch span:last-child {
   font-size:14px;
 }

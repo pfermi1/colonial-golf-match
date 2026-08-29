@@ -197,7 +197,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.3.1 shared-first startup
+showPanel(sharedHomePanel); // v7.3.2 shared-first startup
 
 
 
@@ -210,20 +210,20 @@ function saveSharedSession() {
   renderSharedResume();
 }
 function renderSharedResume() {
-  if (!sharedResumeButton) return;
+  if (!resumeSharedMatch) return;
   if (!sharedSession?.code) {
-    sharedResumeButton.classList.add('hidden');
+    resumeSharedMatch.classList.add('hidden');
     return;
   }
-  sharedResumeButton.classList.remove('hidden');
+  resumeSharedMatch.classList.remove('hidden');
 
   const dateText = sharedState?.match?.createdAt ? formatMatchDate(sharedState.match.createdAt) : '';
   const isComplete = sharedMatchIsComplete();
 
   if (isComplete) {
-    sharedResumeButton.innerHTML = `<span class="resume-kind">Completed Match</span><strong>${escapeHtml(dateText || 'Completed')}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
+    resumeSharedMatch.innerHTML = `<span class="resume-kind">Completed Match</span><strong>${escapeHtml(dateText || 'Completed')}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
   } else {
-    sharedResumeButton.innerHTML = `<span class="resume-kind">Today's Match</span><strong>${escapeHtml(dateText || formatMatchDate(new Date()))}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
+    resumeSharedMatch.innerHTML = `<span class="resume-kind">Today's Match</span><strong>${escapeHtml(dateText || formatMatchDate(new Date()))}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
   }
 }
 
@@ -1822,7 +1822,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.3.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.3.2 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 
