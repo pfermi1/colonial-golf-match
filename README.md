@@ -650,3 +650,12 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Completed matches cannot be canceled.
 - Other phones automatically drop a canceled match when they next refresh.
 - Run `supabase-cancel-match-migration.sql` once before deploying this version.
+
+
+## v7.4.2
+- Home now clearly distinguishes Start a Match from Join a Match.
+- Start a Match explains that only one person in the group should create the shared match.
+- Join a Match explains to use the 4-digit code from the person who started it.
+- Join code field is blank with the placeholder Enter match code.
+- Player fields are blank with the placeholder Enter player name; no sample Paul/Name values.
+- Match cancellation ownership remains unchanged: only the creating phone receives the cancel credential.

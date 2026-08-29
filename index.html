@@ -19,13 +19,13 @@
       <div class="review-head">
         <div>
           <p class="eyebrow">Shared match</p>
-          <h2>Create or join today's match</h2>
-          <p>One player creates the match and shares the 4-digit code. Each team joins from one phone, chooses its players, and scores only that team.</p>
+          <h2>Start or join today's match</h2>
+          <p><strong>Start a Match:</strong> Only one person in the group should do this.<br><strong>Join a Match:</strong> Use the 4-digit code from the person who started the match.</p>
         </div>
       </div>
       <div class="shared-home-actions">
-        <button id="createSharedMatchButton" class="primary" type="button">Create New Match</button>
-        <button id="joinSharedMatchButton" class="secondary" type="button">Join Existing Match</button>
+        <button id="createSharedMatchButton" class="primary" type="button">Start a Match</button>
+        <button id="joinSharedMatchButton" class="secondary" type="button">Join a Match</button>
       </div>
       <div id="resumeSharedMatch" class="shared-resume"></div>
     </section>
@@ -39,8 +39,8 @@
     </section>
 
     <section id="sharedJoinPanel" class="card hidden">
-      <div class="review-head"><div><p class="eyebrow">Join Existing Match</p><h2>Enter the match code</h2></div><button id="cancelSharedJoinButton" class="secondary" type="button">Cancel</button></div>
-      <label class="field"><span>4-digit match code</span><input id="sharedJoinCode" inputmode="numeric" maxlength="4" placeholder="4827"></label>
+      <div class="review-head"><div><p class="eyebrow">Join a Match</p><h2>Enter the match code</h2></div><button id="cancelSharedJoinButton" class="secondary" type="button">Cancel</button></div>
+      <label class="field"><span>4-digit match code</span><input id="sharedJoinCode" inputmode="numeric" maxlength="4" placeholder="Enter match code"></label>
       <button id="joinSharedMatchNowButton" class="primary full-width" type="button">Open match</button>
       <p id="sharedJoinMessage" class="status" aria-live="polite"></p>
     </section>
@@ -187,7 +187,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.4.1 · Cancel Match</p>
+      <p class="help compact-help">Version 7.4.2 · Clear Entry Prompts</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -266,7 +266,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.4.1 · Cancel Match</footer>
+    <footer class="version-footer">Version 7.4.2 · Clear Entry Prompts</footer>
   
 
 

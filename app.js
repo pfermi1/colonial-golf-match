@@ -202,7 +202,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.4.1 shared-first startup
+showPanel(sharedHomePanel); // v7.4.2 shared-first startup
 
 
 
@@ -476,7 +476,7 @@ function openSharedClaim(slotNumber) {
   sharedClaimNames.innerHTML=''; sharedClaimMessage.textContent='';
   for (let i=0;i<count;i++) {
     const label=document.createElement('label'); label.className='field';
-    label.innerHTML=`<span>Player ${i+1}${i===0?' — team name':''}</span><input class="shared-claim-name" autocomplete="off" placeholder="${i===0?'Paul':'Name'}">`;
+    label.innerHTML=`<span>Player ${i+1}${i===0?' — team name':''}</span><input class="shared-claim-name" autocomplete="off" placeholder="Enter player name">`;
     sharedClaimNames.appendChild(label);
   }
   showPanel(sharedClaimPanel);
@@ -834,7 +834,7 @@ function renderLiveNameFields() {
     input.type = 'text';
     input.autocomplete = 'off';
     input.className = 'live-name-input';
-    input.placeholder = i === 0 ? 'Paul' : 'Name';
+    input.placeholder = 'Enter player name';
     input.value = previous[i] || '';
     label.append(span, input);
     liveNameFields.appendChild(label);
@@ -1900,7 +1900,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.4.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.4.2 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 
