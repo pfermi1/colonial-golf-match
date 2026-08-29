@@ -197,7 +197,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.3.2 shared-first startup
+showPanel(sharedHomePanel); // v7.3.3 shared-first startup
 
 
 
@@ -228,7 +228,7 @@ function renderSharedResume() {
 }
 
 createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; showPanel(sharedCreatePanel); });
-joinSharedMatchButton?.addEventListener('click', () => { sharedJoinMessage.textContent=''; sharedJoinCode.value=sharedSession?.code || ''; showPanel(sharedJoinPanel); });
+joinSharedMatchButton?.addEventListener('click', () => { sharedJoinMessage.textContent=''; sharedJoinCode.value=''; showPanel(sharedJoinPanel); setTimeout(()=>sharedJoinCode?.focus(),0); });
 cancelSharedCreateButton?.addEventListener('click', () => showPanel(sharedHomePanel));
 cancelSharedJoinButton?.addEventListener('click', () => showPanel(sharedHomePanel));
 leaveSharedMatchButton?.addEventListener('click', () => { stopSharedPolling(); renderSharedResume(); showPanel(sharedHomePanel); });
@@ -854,11 +854,14 @@ function openLiveDraft(id) {
 function renderLiveEntry() {
   const draft = getActiveLiveDraft();
   if (!draft) return;
-  liveTeamTitle.textContent = `Team ${teamName(draft.players[0]?.name || 'Unnamed')}`;
+  liveTeamTitle.textContent = draft.shared?.code
+    ? `Team ${teamName(draft.players[0]?.name || 'Unnamed')} · Match ${draft.shared.code}`
+    : `Team ${teamName(draft.players[0]?.name || 'Unnamed')}`;
   liveHoleLabel.textContent = `Hole ${activeLiveHole + 1}`;
   const entered = countEnteredLiveScores(draft);
   const total = draft.playerCount * 18;
-  liveProgress.textContent = `${draft.playerCount} players · ${entered}/${total} scores entered · saves automatically`;
+  const matchPrefix = draft.shared?.code ? `Match ${draft.shared.code} · ` : '';
+  liveProgress.textContent = `${matchPrefix}${draft.playerCount} players · ${entered}/${total} scores entered · saves automatically`;
 
   renderLiveHoleStrip(draft);
   liveEntryPlayers.innerHTML = '';
@@ -1822,7 +1825,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.3.2 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.3.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

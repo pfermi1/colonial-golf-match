@@ -626,3 +626,8 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Fixes a startup JavaScript error introduced in v7.3.1.
 - Create New Match and Join Existing Match buttons work again.
 - Keeps the separate friendly date and 4-digit match number display from v7.3.1.
+
+## v7.3.3
+- Join Existing Match now always opens with a blank 4-digit code field.
+- The scoring screen prominently shows the current shared match number so a team can tell another team which code to join.
+- Shared scoring title now includes `Match ####`.
