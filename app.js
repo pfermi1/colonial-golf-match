@@ -197,7 +197,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.3 shared-first startup
+showPanel(sharedHomePanel); // v7.3.1 shared-first startup
 
 
 
@@ -210,15 +210,21 @@ function saveSharedSession() {
   renderSharedResume();
 }
 function renderSharedResume() {
-  if (!resumeSharedMatch) return;
-  resumeSharedMatch.innerHTML = '';
-  if (!sharedSession?.code) return;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'secondary full-width';
-  btn.textContent = `Resume shared match ${sharedSession.code}`;
-  btn.addEventListener('click', () => openSharedMatch(sharedSession.code));
-  resumeSharedMatch.appendChild(btn);
+  if (!sharedResumeButton) return;
+  if (!sharedSession?.code) {
+    sharedResumeButton.classList.add('hidden');
+    return;
+  }
+  sharedResumeButton.classList.remove('hidden');
+
+  const dateText = sharedState?.match?.createdAt ? formatMatchDate(sharedState.match.createdAt) : '';
+  const isComplete = sharedMatchIsComplete();
+
+  if (isComplete) {
+    sharedResumeButton.innerHTML = `<span class="resume-kind">Completed Match</span><strong>${escapeHtml(dateText || 'Completed')}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
+  } else {
+    sharedResumeButton.innerHTML = `<span class="resume-kind">Today's Match</span><strong>${escapeHtml(dateText || formatMatchDate(new Date()))}</strong><span>Match ${escapeHtml(String(sharedSession.code))}</span>`;
+  }
 }
 
 createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; showPanel(sharedCreatePanel); });
@@ -285,6 +291,12 @@ function startSharedPolling() {
 }
 function stopSharedPolling() { if (sharedPollTimer) clearInterval(sharedPollTimer); sharedPollTimer=null; }
 
+function formatMatchDate(value) {
+  const d = value ? new Date(value) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function sharedDisplayTeamName(team) {
   const first = Array.isArray(team?.playerNames) ? String(team.playerNames[0] || '').trim() : '';
   return first || String(team?.teamName || '').trim() || 'Open team';
@@ -321,7 +333,7 @@ function renderCompletedMatchSummary() {
   const match=sharedState.match, playerCount=match.playerCount;
   const betValue=match.teamCount===2?10:5;
   completedMatchTitle.textContent=`Match ${match.code}`;
-  completedMatchMeta.textContent=`${match.teamCount} teams · ${playerCount} players per team · $${betValue} per bet per man`;
+  completedMatchMeta.innerHTML=`<strong>${escapeHtml(formatMatchDate(match.createdAt))}</strong><br>${match.teamCount} teams · ${playerCount} players per team · $${betValue} per bet per man`;
   completedMatchTeams.innerHTML='';
   sharedState.teams.forEach(team=>{
     const card=sharedTeamCard(team,playerCount);
@@ -1810,7 +1822,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.3.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

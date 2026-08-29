@@ -488,3 +488,25 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 .settlement-box{margin:12px 0;padding:14px;border-radius:12px;background:rgba(20,73,120,.08);display:flex;flex-direction:column;gap:4px}
 .settlement-box span{font-size:12px;text-transform:uppercase;font-weight:800;letter-spacing:.05em}
 .settlement-box strong{font-size:16px}
+
+
+/* v7.3.1 dated shared-match home */
+#sharedResumeButton {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:2px;
+  line-height:1.15;
+}
+#sharedResumeButton .resume-kind {
+  font-size:11px;
+  text-transform:uppercase;
+  letter-spacing:.08em;
+  opacity:.72;
+}
+#sharedResumeButton strong {
+  font-size:17px;
+}
+#sharedResumeButton span:last-child {
+  font-size:14px;
+}

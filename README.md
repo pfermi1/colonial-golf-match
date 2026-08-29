@@ -614,3 +614,10 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Confirmed matches no longer send the user back to live scoring.
 - View Team Card shows the players and their scores; Back returns to the Completed Match Summary.
 - View Final Match still provides the detailed hole-by-hole match audit; Back returns to the Completed Match Summary.
+
+
+## v7.3.1
+- Keeps the 4-digit match code separate from the match date.
+- Home/resume button now shows Today's Match or Completed Match, a friendly date such as `Aug 29, 2026`, and `Match 7061`.
+- Completed Match Summary also shows the friendly match date.
+- The 4-digit code remains unchanged for joining another phone.
