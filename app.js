@@ -204,7 +204,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.4.5 shared-first startup
+showPanel(sharedHomePanel); // v7.4.6 shared-first startup
 
 
 
@@ -1938,7 +1938,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.4.5 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.4.6 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

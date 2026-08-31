@@ -692,3 +692,9 @@ with no redundant `wins 1 bet` / `wins 2 bets` explanation.
 - Winners show only `Team Tim 0-2` style text.
 - Ties show only `0-0` or `1-1`.
 - No `wins 1 bet`, `wins 2 bets`, or `Jacked` in the nine summary.
+
+## v7.4.6
+- Added Netlify cache-control headers so HTML, JavaScript, and CSS do not remain stale across phones/computers.
+- Added `?v=7.4.6` asset versioning to `app.js` and `styles.css`.
+- Visible version is `Version 7.4.6 · Cache Refresh`.
+- No scoring, press, Head-to-Head calculation, settlement, database, or Supabase logic changed.
