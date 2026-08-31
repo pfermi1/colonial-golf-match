@@ -686,3 +686,9 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 Head-to-head completed-nine display is now intended to read:
 `1 Ball Front 9 Final    1-0 Team Paul`
 with no redundant `wins 1 bet` / `wins 2 bets` explanation.
+
+## v7.4.5
+- Live Head-to-Head completed nines now show exactly one `FINAL`.
+- Winners show only `Team Tim 0-2` style text.
+- Ties show only `0-0` or `1-1`.
+- No `wins 1 bet`, `wins 2 bets`, or `Jacked` in the nine summary.
