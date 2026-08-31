@@ -675,3 +675,9 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Completed front-nine results remain visible in a smaller final section while the back nine is live.
 - Hole 9 and Hole 18 show final nine results with winner/bets or Jacked.
 - No scoring, press, settlement, database, or Supabase logic changed.
+
+## v7.4.4 final display cleanup
+- Corrected the visible app version label to `Version 7.4.4 · Head-to-Head Cleanup`.
+- Nine summaries use `1 Ball Front 9`, `2 Ball Front 9` / `2+3 Ball Front 9`, and corresponding Back 9 labels.
+- Nine results use the Colonial final state directly, e.g. `1-0 Team Paul`; tied states remain simply `0-0` or `1-1`.
+- No scoring, press, settlement, database, or Supabase changes.
