@@ -31,8 +31,11 @@ exports.handler = async function(event) {
 async function createMatch(body) {
   const playerCount = Number(body.playerCount);
   const teamCount = Number(body.teamCount);
+  const requestedGameType = String(body.gameType || '');
+  const gameType = requestedGameType === 'one_two_plus_three' ? 'one_two_plus_three' : 'one_two';
   if (![4, 5].includes(playerCount)) return reply(400, { error: 'Player count must be 4 or 5.' });
   if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 6) return reply(400, { error: 'Team count must be 2-6.' });
+  if (playerCount !== 5 && gameType === 'one_two_plus_three') return reply(400, { error: '1 / 2+3 Ball requires 5 players per team.' });
 
   const ownerToken = crypto.randomBytes(24).toString('hex');
   const ownerHash = hashToken(ownerToken);
@@ -42,7 +45,7 @@ async function createMatch(body) {
     const result = await sb('/rest/v1/colonial_matches', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
-      body: [{ code, player_count: playerCount, team_count: teamCount, status: 'live', cancel_token_hash: ownerHash }]
+      body: [{ code, player_count: playerCount, team_count: teamCount, game_type: gameType, status: 'live', cancel_token_hash: ownerHash }]
     }, true);
     if (result.ok && Array.isArray(result.data) && result.data[0]) match = result.data[0];
     else if (result.status !== 409) throw new Error(result.error || 'Could not create match.');
@@ -218,6 +221,7 @@ function publicMatch(match) {
     code: match.code,
     playerCount: match.player_count,
     teamCount: match.team_count,
+    gameType: match.game_type || (Number(match.player_count) === 5 ? 'one_two_plus_three' : 'one_two'),
     status: match.status,
     createdAt: match.created_at
   };

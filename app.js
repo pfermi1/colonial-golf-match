@@ -76,6 +76,7 @@ const cancelSharedJoinButton = document.querySelector('#cancelSharedJoinButton')
 const createSharedMatchNowButton = document.querySelector('#createSharedMatchNowButton');
 const joinSharedMatchNowButton = document.querySelector('#joinSharedMatchNowButton');
 const sharedPlayerCount = document.querySelector('#sharedPlayerCount');
+const sharedGameType = document.querySelector('#sharedGameType');
 const sharedTeamCount = document.querySelector('#sharedTeamCount');
 const sharedCreateMessage = document.querySelector('#sharedCreateMessage');
 const sharedJoinCode = document.querySelector('#sharedJoinCode');
@@ -204,11 +205,32 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.4.6 shared-first startup
+refreshSharedGameOptions();
+showPanel(sharedHomePanel); // v7.5.0 shared-first startup
 
 
 
 // --- Version 7.2: shared-match foundation -----------------------------------
+function normalizedGameType(gameType, playerCount) {
+  if (gameType === 'one_two' || gameType === 'one_two_plus_three') return gameType;
+  return Number(playerCount) === 5 ? 'one_two_plus_three' : 'one_two';
+}
+function gameDisplayName(gameType, playerCount) {
+  return normalizedGameType(gameType, playerCount) === 'one_two_plus_three' ? '1 / 2+3 Ball' : '1 / 2 Ball';
+}
+function secondGameLabel(gameType, playerCount) {
+  return normalizedGameType(gameType, playerCount) === 'one_two_plus_three' ? '2+3 Ball' : '2 Ball';
+}
+function refreshSharedGameOptions() {
+  if (!sharedGameType || !sharedPlayerCount) return;
+  const count = Number(sharedPlayerCount.value);
+  const prior = sharedGameType.value;
+  sharedGameType.innerHTML = count === 5
+    ? '<option value="one_two">1 / 2 Ball</option><option value="one_two_plus_three">1 / 2+3 Ball</option>'
+    : '<option value="one_two">1 / 2 Ball</option>';
+  if ([...sharedGameType.options].some(o => o.value === prior)) sharedGameType.value = prior;
+}
+
 function loadKnownSharedMatches() {
   try {
     const raw = JSON.parse(localStorage.getItem(SHARED_MATCHES_KEY) || '[]');
@@ -222,7 +244,7 @@ function upsertKnownSharedMatch(match, extra={}) {
   if (!match?.code) return;
   const code=String(match.code);
   const existing=knownSharedMatches.find(x=>String(x.code)===code) || {};
-  const next={...existing,...extra,code,createdAt:match.createdAt||existing.createdAt||new Date().toISOString(),teamCount:match.teamCount??existing.teamCount,playerCount:match.playerCount??existing.playerCount,lastOpenedAt:new Date().toISOString()};
+  const next={...existing,...extra,code,createdAt:match.createdAt||existing.createdAt||new Date().toISOString(),teamCount:match.teamCount??existing.teamCount,playerCount:match.playerCount??existing.playerCount,gameType:match.gameType||existing.gameType||normalizedGameType(null,match.playerCount??existing.playerCount),lastOpenedAt:new Date().toISOString()};
   const idx=knownSharedMatches.findIndex(x=>String(x.code)===code);
   if(idx>=0) knownSharedMatches[idx]=next; else knownSharedMatches.unshift(next);
   knownSharedMatches.sort((a,b)=>String(b.lastOpenedAt||b.createdAt).localeCompare(String(a.lastOpenedAt||a.createdAt)));
@@ -254,13 +276,14 @@ function renderSharedResume() {
   knownSharedMatches.slice(0,6).forEach(match=>{
     const btn=document.createElement('button'); btn.type='button'; btn.className='known-match-button';
     const kind=match.complete?'Completed Match':'Resume Match';
-    btn.innerHTML=`<span class="resume-kind">${kind}</span><strong>${escapeHtml(formatMatchDate(match.createdAt))}</strong><span>Match ${escapeHtml(String(match.code))}</span>`;
+    btn.innerHTML=`<span class="resume-kind">${kind}</span><strong>${escapeHtml(gameDisplayName(match.gameType,match.playerCount))}</strong><span>${escapeHtml(formatMatchDate(match.createdAt))} · Match ${escapeHtml(String(match.code))}</span>`;
     btn.addEventListener('click',()=>openSharedMatch(String(match.code)));
     resumeSharedMatch.appendChild(btn);
   });
 }
 
-createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; showPanel(sharedCreatePanel); });
+createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; refreshSharedGameOptions(); showPanel(sharedCreatePanel); });
+sharedPlayerCount?.addEventListener('change', refreshSharedGameOptions);
 joinSharedMatchButton?.addEventListener('click', () => { sharedJoinMessage.textContent=''; sharedJoinCode.value=''; showPanel(sharedJoinPanel); setTimeout(()=>sharedJoinCode?.focus(),0); });
 cancelSharedCreateButton?.addEventListener('click', () => showPanel(sharedHomePanel));
 cancelSharedJoinButton?.addEventListener('click', () => showPanel(sharedHomePanel));
@@ -297,7 +320,7 @@ createSharedMatchNowButton?.addEventListener('click', async () => {
   sharedCreateMessage.textContent = 'Creating shared match...';
   createSharedMatchNowButton.disabled = true;
   try {
-    const state = await sharedApi({ action:'create', playerCount:Number(sharedPlayerCount.value), teamCount:Number(sharedTeamCount.value) });
+    const state = await sharedApi({ action:'create', playerCount:Number(sharedPlayerCount.value), teamCount:Number(sharedTeamCount.value), gameType:sharedGameType.value });
     sharedSession = { code: state.match.code, captains: {}, ownerToken: state.ownerToken || '' };
     saveSharedSession();
     sharedState = state;
@@ -316,7 +339,14 @@ joinSharedMatchNowButton?.addEventListener('click', async () => {
   try {
     const state = await sharedApi({ action:'state', code });
     const remembered=knownSharedMatches.find(x=>String(x.code)===code);
-    if (!sharedSession || sharedSession.code !== code) sharedSession = { code, captains: remembered?.captains || {}, ownerToken: remembered?.ownerToken || '' };
+    const rememberedCaptains=remembered?.captains || {};
+    const participating=state.teams.some(team => Boolean(rememberedCaptains[team.id]));
+    const allClaimed=state.teams.length>0 && state.teams.every(team => team.claimed);
+    if (allClaimed && !participating) {
+      sharedJoinMessage.textContent=`All teams have been claimed for Match ${code}.`;
+      return;
+    }
+    if (!sharedSession || sharedSession.code !== code) sharedSession = { code, captains: rememberedCaptains, ownerToken: remembered?.ownerToken || '' };
     saveSharedSession();
     sharedState = state;
     upsertKnownSharedMatch(state.match,{complete:sharedMatchIsComplete(),captains:sharedSession.captains||{}});
@@ -377,14 +407,14 @@ function sharedMatchIsComplete() {
   return Boolean(sharedState?.teams?.length) && sharedState.teams.every(team => team.claimed && team.confirmed);
 }
 
-function completedPairResult(aTeam,bTeam,playerCount) {
-  const a=sharedTeamCard(aTeam,playerCount), b=sharedTeamCard(bTeam,playerCount);
+function completedPairResult(aTeam,bTeam,playerCount,gameType=sharedState?.match?.gameType) {
+  const a=sharedTeamCard(aTeam,playerCount,gameType), b=sharedTeamCard(bTeam,playerCount,gameType);
   const nameA=sharedDisplayTeamName(aTeam), nameB=sharedDisplayTeamName(bTeam);
   const games=[
     {label:'1 Ball Front 9',a:a.ballScores.oneBall.slice(0,9),b:b.ballScores.oneBall.slice(0,9)},
     {label:'1 Ball Back 9',a:a.ballScores.oneBall.slice(9),b:b.ballScores.oneBall.slice(9)},
-    {label:`${playerCount===5?'2+3 Ball':'2 Ball'} Front 9`,a:a.ballScores.secondGame.slice(0,9),b:b.ballScores.secondGame.slice(0,9)},
-    {label:`${playerCount===5?'2+3 Ball':'2 Ball'} Back 9`,a:a.ballScores.secondGame.slice(9),b:b.ballScores.secondGame.slice(9)}
+    {label:`${secondGameLabel(gameType,playerCount)} Front 9`,a:a.ballScores.secondGame.slice(0,9),b:b.ballScores.secondGame.slice(0,9)},
+    {label:`${secondGameLabel(gameType,playerCount)} Back 9`,a:a.ballScores.secondGame.slice(9),b:b.ballScores.secondGame.slice(9)}
   ];
   let betsA=0,betsB=0;
   const rows=games.map(g=>{
@@ -401,7 +431,7 @@ function completedPairResult(aTeam,bTeam,playerCount) {
 function renderCompletedMatchSummary() {
   if(!sharedState?.match) return;
   upsertKnownSharedMatch(sharedState.match,{complete:true,captains:sharedSession?.captains||{}});
-  const match=sharedState.match, playerCount=match.playerCount;
+  const match=sharedState.match, playerCount=match.playerCount, gameType=match.gameType;
   const betValue=match.teamCount===2?10:5;
   completedMatchTitle.textContent=`Match ${match.code}`;
   completedMatchMeta.innerHTML=`<strong>${escapeHtml(formatMatchDate(match.createdAt))}</strong><br>${match.teamCount} teams · ${playerCount} players per team · $${betValue} per bet per man`;
@@ -409,17 +439,17 @@ function renderCompletedMatchSummary() {
   if (deleteCompletedMatchButton) deleteCompletedMatchButton.classList.toggle('hidden', !Boolean(sharedSession?.ownerToken));
   completedMatchTeams.innerHTML='';
   sharedState.teams.forEach(team=>{
-    const card=sharedTeamCard(team,playerCount);
+    const card=sharedTeamCard(team,playerCount,gameType);
     const item=document.createElement('article'); item.className='shared-team-card confirmed';
     const totals=card.players.map(p=>`${escapeHtml(p.name)} ${sumScores(p.scores)}`).join(' · ');
-    item.innerHTML=`<div class="shared-team-main"><span class="eyebrow">Confirmed card</span><h3>Team ${escapeHtml(sharedDisplayTeamName(team))}</h3><p>${totals}</p></div><div class="saved-card-actions"><button class="secondary view-team-card" type="button">${playerCount===5?'View 1 Ball / 2+3 Ball':'View 1 Ball / 2 Ball'}</button></div>`;
+    item.innerHTML=`<div class="shared-team-main"><span class="eyebrow">Confirmed card</span><h3>Team ${escapeHtml(sharedDisplayTeamName(team))}</h3><p>${totals}</p></div><div class="saved-card-actions"><button class="secondary view-team-card" type="button">${escapeHtml(gameDisplayName(gameType,playerCount).replace('1 / ','View 1 Ball / '))}</button></div>`;
     item.querySelector('.view-team-card').addEventListener('click',()=>{returnFromCardToCompleted=true;renderBallCard(card);});
     completedMatchTeams.appendChild(item);
   });
   completedMatchResults.innerHTML='';
   const heading=document.createElement('div'); heading.className='mini-section-heading'; heading.innerHTML='<span class="eyebrow">Final results</span><strong>Bets & settlement</strong>'; completedMatchResults.appendChild(heading);
   for(let i=0;i<sharedState.teams.length;i++) for(let j=i+1;j<sharedState.teams.length;j++){
-    const r=completedPairResult(sharedState.teams[i],sharedState.teams[j],playerCount);
+    const r=completedPairResult(sharedState.teams[i],sharedState.teams[j],playerCount,gameType);
     const net=Math.abs(r.net), winner=r.net>0?r.nameA:r.nameB, loser=r.net>0?r.nameB:r.nameA;
     const settlement=r.net===0?'No money owed — Jacked All Day':`Team ${escapeHtml(loser)} owes Team ${escapeHtml(winner)} $${net*betValue} per man`;
     const item=document.createElement('article'); item.className='shared-comparison-card completed-summary-card';
@@ -438,9 +468,9 @@ function renderSharedMatch() {
   if (!sharedState?.match || !sharedTeams) return;
   if (sharedMatchIsComplete()) { renderCompletedMatchSummary(); return; }
   const match = sharedState.match;
-  const secondLabel = match.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+  const secondLabel = secondGameLabel(match.gameType,match.playerCount);
   sharedMatchTitle.textContent = `${match.teamCount}-team match`;
-  sharedMatchMeta.textContent = `${match.playerCount} players per team · 1 Ball / ${secondLabel}`;
+  sharedMatchMeta.textContent = `${match.playerCount} players per team · ${gameDisplayName(match.gameType,match.playerCount)}`;
   sharedMatchCode.textContent = match.code;
   if (cancelSharedMatchButton) {
     const canCancel = Boolean(sharedSession?.ownerToken) && !sharedMatchIsComplete();
@@ -505,11 +535,12 @@ function openSharedTeamForScoring(team) {
   const scores=Array.isArray(team.scores)&&team.scores.length===count ? team.scores : team.playerNames.map(()=>Array(18).fill(null));
   let draft=liveDrafts.find(d=>d.sharedTeamId===team.id);
   if (!draft) {
-    draft={id:`shared-${team.id}`,shared:true,matchCode:sharedState.match.code,sharedTeamId:team.id,playerCount:count,players:team.playerNames.map((name,i)=>({name,scores:Array.from({length:18},(_,h)=>scores?.[i]?.[h]??'')})),currentHole:team.currentHole||0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+    draft={id:`shared-${team.id}`,shared:true,matchCode:sharedState.match.code,sharedTeamId:team.id,playerCount:count,gameType:normalizedGameType(sharedState.match.gameType,count),players:team.playerNames.map((name,i)=>({name,scores:Array.from({length:18},(_,h)=>scores?.[i]?.[h]??'')})),currentHole:team.currentHole||0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
     liveDrafts.push(draft);
   } else {
     draft.players=team.playerNames.map((name,i)=>({name,scores:Array.from({length:18},(_,h)=>scores?.[i]?.[h]??draft.players?.[i]?.scores?.[h]??'')}));
     draft.currentHole=team.currentHole||draft.currentHole||0;
+    draft.gameType=normalizedGameType(sharedState.match.gameType,count);
   }
   saveLiveDrafts(); openLiveDraft(draft.id);
 }
@@ -529,7 +560,7 @@ async function confirmSharedTeamDraft(draft, card) {
   if (!token) throw new Error('Captain key missing on this phone.');
   confirmBetCardButton.disabled=true; betVerifyMessage.textContent='Confirming team to the shared match...';
   const result=await sharedApi({action:'confirm',code:draft.matchCode,teamId:draft.sharedTeamId,captainToken:token,currentHole:17,verified:true,scores:draft.players.map(p=>p.scores.map(Number))});
-  card.sharedMatchCode=draft.matchCode; card.sharedTeamId=draft.sharedTeamId; savedCards.push(card); saveCards();
+  card.sharedMatchCode=draft.matchCode; card.sharedTeamId=draft.sharedTeamId; card.gameType=normalizedGameType(draft.gameType,draft.playerCount); savedCards.push(card); saveCards();
   liveDrafts=liveDrafts.filter(item=>item.id!==draft.id); saveLiveDrafts(); activeLiveDraftId=null; pendingBetVerifyDraftId=null;
   sharedState=result.state; renderLiveDrafts(); renderSavedCards(); renderSharedMatch(); showPanel(sharedMatchPanel); startSharedPolling(); window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -540,19 +571,19 @@ function sharedTeamThrough(team, playerCount) {
   for(let h=0;h<18;h++){ if(team.scores.every(row=>Number.isInteger(Number(row?.[h]))&&Number(row[h])>=1&&Number(row[h])<=7)) through=h+1; else break; }
   return through;
 }
-function sharedTeamCard(team, playerCount) {
+function sharedTeamCard(team, playerCount, gameType=sharedState?.match?.gameType) {
   if (!team.claimed) return null;
   const players=team.playerNames.map((name,i)=>({name,scores:Array.from({length:18},(_,h)=>{const v=team.scores?.[i]?.[h];return v===null||v===undefined?'':Number(v);})}));
-  return {id:team.id,label:players[0]?.name||team.teamName||`Team ${team.slotNumber}`,playerCount,players,ballScores:calculatePartialBallScores(players)};
+  return {id:team.id,label:players[0]?.name||team.teamName||`Team ${team.slotNumber}`,playerCount,gameType:normalizedGameType(gameType,playerCount),players,ballScores:calculatePartialBallScores(players,gameType)};
 }
-function calculatePartialBallScores(players) {
+function calculatePartialBallScores(players, gameType) {
   const oneBall=Array(18).fill(null), secondGame=Array(18).fill(null);
-  for(let h=0;h<18;h++){ const vals=players.map(p=>p.scores[h]); if(vals.some(v=>v==='')) continue; const sorted=vals.map(Number).sort((a,b)=>a-b); oneBall[h]=sorted[0]; secondGame[h]=players.length===5?sorted[1]+sorted[2]:sorted[1]; }
+  for(let h=0;h<18;h++){ const vals=players.map(p=>p.scores[h]); if(vals.some(v=>v==='')) continue; const sorted=vals.map(Number).sort((a,b)=>a-b); oneBall[h]=sorted[0]; secondGame[h]=normalizedGameType(gameType,players.length)==='one_two_plus_three'?sorted[1]+sorted[2]:sorted[1]; }
   return {oneBall,secondGame};
 }
 function renderSharedLiveComparisons() {
   if (!sharedLiveComparisons) return; sharedLiveComparisons.innerHTML='';
-  const teams=sharedState.teams.filter(t=>t.claimed).map(t=>({team:t,card:sharedTeamCard(t,sharedState.match.playerCount)}));
+  const teams=sharedState.teams.filter(t=>t.claimed).map(t=>({team:t,card:sharedTeamCard(t,sharedState.match.playerCount,sharedState.match.gameType)}));
   if (teams.length<2) return;
   const heading=document.createElement('div'); heading.className='mini-section-heading'; heading.innerHTML='<span class="eyebrow">Live match</span><strong>Head-to-head</strong>'; sharedLiveComparisons.appendChild(heading);
   for(let i=0;i<teams.length;i++) for(let j=i+1;j<teams.length;j++) {
@@ -561,7 +592,7 @@ function renderSharedLiveComparisons() {
     const leftName=sharedDisplayTeamName(a.team), rightName=sharedDisplayTeamName(b.team);
     if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Waiting for both teams to finish Hole 1.</p>`; }
     else {
-      const secondLabel=sharedState.match.playerCount===5?'2+3 Ball':'2 Ball';
+      const secondLabel=secondGameLabel(sharedState.match.gameType,sharedState.match.playerCount);
       const formatLive=(state)=>{
         if(state==='Waiting') return '<span class="shared-score-waiting">Waiting</span>';
         const parts=String(state).split('-').map(Number), x=parts[0]||0, y=parts[1]||0;
@@ -688,8 +719,9 @@ function draftToTemporaryCard(draft) {
     id: `preview-${draft.id}`,
     label: players[0]?.name || 'Unnamed',
     playerCount: players.length,
+    gameType: normalizedGameType(draft.gameType,players.length),
     players,
-    ballScores: calculateBallScores(players),
+    ballScores: calculateBallScores(players,draft.gameType),
     entryMode: 'live-manual'
   };
 }
@@ -700,7 +732,7 @@ function openBetVerification(draftId) {
 
   pendingBetVerifyDraftId = draftId;
   const card = draftToTemporaryCard(draft);
-  const secondLabel = card.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+  const secondLabel = secondGameLabel(card.gameType,card.playerCount);
 
   betVerifyTitle.textContent = `Team ${teamName(card.label)} · Final bet card`;
   betVerifyMessage.textContent = '';
@@ -759,11 +791,11 @@ function showTemporaryHoleAudit(card, holeIndex, gameKey) {
     .map(player => ({ name: player.name, score: Number(player.scores[holeIndex]) }))
     .sort((a, b) => a.score - b.score);
 
-  const isFive = card.playerCount === 5;
-  const gameLabel = gameKey === 'oneBall' ? '1 Ball' : (isFive ? '2+3 Ball' : '2 Ball');
+  const plusThree = normalizedGameType(card.gameType,card.playerCount)==='one_two_plus_three';
+  const gameLabel = gameKey === 'oneBall' ? '1 Ball' : secondGameLabel(card.gameType,card.playerCount);
   const calculation = gameKey === 'oneBall'
     ? `${sorted[0].score}`
-    : isFive
+    : plusThree
       ? `${sorted[1].score} + ${sorted[2].score} = ${sorted[1].score + sorted[2].score}`
       : `${sorted[1].score}`;
 
@@ -1047,7 +1079,7 @@ function renderLiveHoleStrip(draft) {
 function renderLiveCalculated(draft) {
   const values = draft.players.map(player => player.scores[activeLiveHole]);
   const complete = values.every(value => value !== '');
-  const secondLabel = draft.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+  const secondLabel = secondGameLabel(draft.gameType,draft.playerCount);
   if (!complete) {
     const missing = draft.players.filter(player => player.scores[activeLiveHole] === '').map(player => player.name);
     liveCalculated.innerHTML = `<span>Hole ${activeLiveHole + 1}</span><strong>Waiting on ${escapeHtml(missing.join(', '))}</strong>`;
@@ -1055,7 +1087,7 @@ function renderLiveCalculated(draft) {
   }
   const sorted = values.map(Number).sort((a,b) => a-b);
   const oneBall = sorted[0];
-  const second = draft.playerCount === 5 ? sorted[1] + sorted[2] : sorted[1];
+  const second = normalizedGameType(draft.gameType,draft.playerCount)==='one_two_plus_three' ? sorted[1] + sorted[2] : sorted[1];
   liveCalculated.innerHTML = `
     <div><span>1 Ball</span><strong>${oneBall}</strong></div>
     <div><span>${secondLabel}</span><strong>${second}</strong></div>`;
@@ -1406,13 +1438,13 @@ function collectReviewData() {
   return { players };
 }
 
-function calculateBallScores(players) {
+function calculateBallScores(players, gameType) {
   const oneBall = [];
   const secondGame = [];
   for (let hole = 0; hole < 18; hole++) {
     const sorted = players.map(player => Number(player.scores[hole])).sort((a, b) => a - b);
     oneBall.push(sorted[0]);
-    secondGame.push(players.length === 5 ? sorted[1] + sorted[2] : sorted[1]);
+    secondGame.push(normalizedGameType(gameType,players.length)==='one_two_plus_three' ? sorted[1] + sorted[2] : sorted[1]);
   }
   return { oneBall, secondGame };
 }
@@ -1427,7 +1459,7 @@ function renderSavedCards() {
   savedCards.forEach(card => {
     const item = document.createElement('article');
     item.className = 'saved-card';
-    const format = card.playerCount === 5 ? '1 Ball / 2+3 Ball' : '1 Ball / 2 Ball';
+    const format = gameDisplayName(card.gameType,card.playerCount);
     item.innerHTML = `
       <div>
         <h3>Team ${escapeHtml(teamName(card.label))}</h3>
@@ -1470,7 +1502,7 @@ function renderMatchups() {
       item.innerHTML = `
         <div>
           <h3>Team ${escapeHtml(teamName(cardA.label))} vs Team ${escapeHtml(teamName(cardB.label))}</h3>
-          <p>${cardA.playerCount === 5 ? '1 Ball / 2+3 Ball' : '1 Ball / 2 Ball'}</p>
+          <p>${gameDisplayName(cardA.gameType,cardA.playerCount)}</p>
         </div>
         <button class="secondary view-comparison" type="button">View match</button>`;
       item.querySelector('.view-comparison').addEventListener('click', () => renderComparison(cardA, cardB));
@@ -1487,7 +1519,7 @@ function renderComparison(cardA, cardB) {
 
   const nameA = teamName(cardA.label);
   const nameB = teamName(cardB.label);
-  const secondLabel = cardA.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+  const secondLabel = secondGameLabel(cardA.gameType,cardA.playerCount);
   const oneBall = makeComparisonSection('1 Ball', cardA, cardB, cardA.ballScores.oneBall, cardB.ballScores.oneBall);
   const secondBall = makeComparisonSection(secondLabel, cardA, cardB, cardA.ballScores.secondGame, cardB.ballScores.secondGame);
   const allResults = [...oneBall.results, ...secondBall.results];
@@ -1661,7 +1693,7 @@ function makeAllDaySummary(nameA, nameB, net) {
 function renderBallCard(card) {
   activeBallCardId = card.id;
   if(reviewOriginalButton) reviewOriginalButton.classList.toggle('hidden', returnFromCardToCompleted);
-  const secondLabel = card.playerCount === 5 ? '2+3 Ball' : '2 Ball';
+  const secondLabel = secondGameLabel(card.gameType,card.playerCount);
   ballCardTitle.textContent = `Team ${teamName(card.label)}`;
   ballCardContent.innerHTML = `
     <p class="help compact-help">Tap any calculated hole to see the player scores used. Use “Review original scores” to make a correction; the calculated card updates automatically.</p>
@@ -1696,11 +1728,11 @@ function showHoleAudit(card, holeIndex, gameKey) {
   const sorted = card.players
     .map(player => ({ name: player.name, score: Number(player.scores[holeIndex]) }))
     .sort((a, b) => a.score - b.score);
-  const isFive = card.playerCount === 5;
-  const gameLabel = gameKey === 'oneBall' ? '1 Ball' : (isFive ? '2+3 Ball' : '2 Ball');
+  const plusThree = normalizedGameType(card.gameType,card.playerCount)==='one_two_plus_three';
+  const gameLabel = gameKey === 'oneBall' ? '1 Ball' : secondGameLabel(card.gameType,card.playerCount);
   const calculation = gameKey === 'oneBall'
     ? `${sorted[0].score}`
-    : isFive
+    : plusThree
       ? `${sorted[1].score} + ${sorted[2].score} = ${sorted[1].score + sorted[2].score}`
       : `${sorted[1].score}`;
 
@@ -1938,7 +1970,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.4.6 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.5.0 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

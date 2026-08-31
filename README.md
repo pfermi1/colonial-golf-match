@@ -698,3 +698,13 @@ with no redundant `wins 1 bet` / `wins 2 bets` explanation.
 - Added `?v=7.4.6` asset versioning to `app.js` and `styles.css`.
 - Visible version is `Version 7.4.6 · Cache Refresh`.
 - No scoring, press, Head-to-Head calculation, settlement, database, or Supabase logic changed.
+
+## v7.5.0 Multi-Game Foundation
+- Player count and game type are now separate match settings.
+- 4-player teams use 1 / 2 Ball.
+- 5-player teams can choose 1 / 2 Ball or 1 / 2+3 Ball.
+- The selected game is stored with the shared match and used on every phone for scoring, verification, Head-to-Head, completed summaries, and saved match labels.
+- Home screen `Your matches` cards now show the game name.
+- When Join a Match is used on a phone that has not claimed a team and all slots are already claimed, it shows `All teams have been claimed for Match ####` instead of entering the match.
+- This release intentionally does not add a new match-view access-token layer. Existing team edit tokens and creator delete/cancel token remain unchanged.
+- Run `supabase-game-type-migration.sql` once before deploying v7.5.0.

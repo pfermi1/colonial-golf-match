@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#123b63">
   <title>Colonial Golf Match</title>
-  <link rel="stylesheet" href="styles.css?v=7.4.6">
+  <link rel="stylesheet" href="styles.css?v=7.5.0">
 </head>
 <body>
   <main class="shell">
@@ -32,7 +32,8 @@
 
     <section id="sharedCreatePanel" class="card hidden">
       <div class="review-head"><div><p class="eyebrow">Create match</p><h2>Set up the round</h2></div><button id="cancelSharedCreateButton" class="secondary" type="button">Cancel</button></div>
-      <label class="field"><span>Game format</span><select id="sharedPlayerCount"><option value="4">4 players — 1 Ball / 2 Ball</option><option value="5">5 players — 1 Ball / 2+3 Ball</option></select></label>
+      <label class="field"><span>Players per team</span><select id="sharedPlayerCount"><option value="4">4 players</option><option value="5">5 players</option></select></label>
+      <label class="field"><span>Game</span><select id="sharedGameType"><option value="one_two">1 / 2 Ball</option></select></label>
       <label class="field"><span>Number of teams</span><select id="sharedTeamCount"><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option><option value="5">5 teams</option><option value="6">6 teams</option></select></label>
       <button id="createSharedMatchNowButton" class="primary full-width" type="button">Create match code</button>
       <p id="sharedCreateMessage" class="status" aria-live="polite"></p>
@@ -187,7 +188,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.4.6 · Cache Refresh</p>
+      <p class="help compact-help">Version 7.5.0 · Multi-Game Foundation</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -268,7 +269,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.4.6 · Cache Refresh</footer>
+    <footer class="version-footer">Version 7.5.0 · Multi-Game Foundation</footer>
   
 
 
@@ -298,6 +299,6 @@
     <div id="holeDialogContent"></div>
   </dialog>
 
-  <script src="app.js?v=7.4.6" defer></script>
+  <script src="app.js?v=7.5.0" defer></script>
 </body>
 </html>
