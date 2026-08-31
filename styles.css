@@ -523,3 +523,13 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 
 .danger-button{margin-top:10px;border:1px solid #a33;background:#fff;color:#8f1f1f;font-weight:800;padding:12px 14px;border-radius:12px}
 .danger-button:disabled{opacity:.55}
+
+
+/* v7.4.4 Head-to-head cleanup */
+.shared-through{margin:.45rem 0 .7rem;font-size:.95rem}
+.shared-bet-state.compact{display:inline-flex;align-items:center}
+.shared-bet-state.compact em{font-style:normal;font-size:1.08rem;white-space:nowrap}
+.shared-nine-final{display:flex;justify-content:space-between;gap:.75rem;align-items:center;padding:.55rem 0;border-top:1px solid rgba(0,0,0,.08)}
+.shared-nine-final span{font-size:.72rem;font-weight:800;letter-spacing:.06em}
+.shared-nine-final strong{text-align:right;font-size:.9rem}
+.shared-front-finals{margin-bottom:.65rem;opacity:.82}

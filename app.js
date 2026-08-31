@@ -204,7 +204,7 @@ renderSavedCards();
 renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
-showPanel(sharedHomePanel); // v7.4.3 shared-first startup
+showPanel(sharedHomePanel); // v7.4.4 shared-first startup
 
 
 
@@ -558,28 +558,40 @@ function renderSharedLiveComparisons() {
   for(let i=0;i<teams.length;i++) for(let j=i+1;j<teams.length;j++) {
     const a=teams[i],b=teams[j], common=Math.min(sharedTeamThrough(a.team,sharedState.match.playerCount),sharedTeamThrough(b.team,sharedState.match.playerCount));
     const item=document.createElement('article'); item.className='shared-comparison-card';
-    if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(sharedDisplayTeamName(a.team))} vs Team ${escapeHtml(sharedDisplayTeamName(b.team))}</h3><p>Waiting for both teams to finish Hole 1.</p>`; }
+    const leftName=sharedDisplayTeamName(a.team), rightName=sharedDisplayTeamName(b.team);
+    if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Waiting for both teams to finish Hole 1.</p>`; }
     else {
-      const one=runningSharedState(a.card.ballScores.oneBall,b.card.ballScores.oneBall,common);
-      const two=runningSharedState(a.card.ballScores.secondGame,b.card.ballScores.secondGame,common);
       const secondLabel=sharedState.match.playerCount===5?'2+3 Ball':'2 Ball';
-      const leftName=sharedDisplayTeamName(a.team), rightName=sharedDisplayTeamName(b.team);
-      const formatSharedScore=(state)=>{
+      const formatLive=(state)=>{
         if(state==='Waiting') return '<span class="shared-score-waiting">Waiting</span>';
-        const parts=String(state).split('-').map(Number);
-        const x=parts[0]||0, y=parts[1]||0;
-        const nineComplete = common === 9 || common === 18;
-        let status = nineComplete ? 'Jacked' : 'All Square';
-        if(x>y){
-          const bets=x>=3 ? 2 : 1;
-          status=nineComplete ? `Team ${escapeHtml(leftName)} wins ${bets} ${bets===1?'bet':'bets'}` : `${escapeHtml(leftName)} winning ${bets} ${bets===1?'bet':'bets'}`;
-        }else if(y>x){
-          const bets=y>=3 ? 2 : 1;
-          status=nineComplete ? `Team ${escapeHtml(rightName)} wins ${bets} ${bets===1?'bet':'bets'}` : `${escapeHtml(rightName)} winning ${bets} ${bets===1?'bet':'bets'}`;
-        }
-        return `<span class="shared-bet-state"><em>${escapeHtml(String(state))}</em><b>${status}</b></span>`;
+        const parts=String(state).split('-').map(Number), x=parts[0]||0, y=parts[1]||0;
+        const leader=x>y?leftName:y>x?rightName:'';
+        return `<span class="shared-bet-state compact"><em>${escapeHtml(String(state))}${leader?` Team ${escapeHtml(leader)}`:''}</em></span>`;
       };
-      item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Through common hole ${common}</p><div class="shared-running"><div><span>1 Ball</span><strong>${formatSharedScore(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatSharedScore(two)}</strong></div></div>`;
+      const formatFinal=(scoresA,scoresB,startHole,label)=>{
+        const holes=[];
+        for(let h=startHole;h<startHole+9;h++){const av=scoresA[h],bv=scoresB[h];holes.push(av<bv?1:bv<av?-1:0);}
+        const r=calculateNineMatch(holes,leftName,rightName);
+        const text=!r.winner?'Jacked':`Team ${escapeHtml(r.winner==='A'?leftName:rightName)} wins ${r.bets} ${r.bets===1?'bet':'bets'} — ${escapeHtml(r.finalDisplay)}`;
+        return `<div class="shared-nine-final"><span>${label} FINAL</span><strong>${text}</strong></div>`;
+      };
+      let body='';
+      if(common<=9){
+        const one=runningSharedState(a.card.ballScores.oneBall,b.card.ballScores.oneBall,common);
+        const two=runningSharedState(a.card.ballScores.secondGame,b.card.ballScores.secondGame,common);
+        body=`<p class="shared-through"><strong>Through ${common}</strong></p><div class="shared-running"><div><span>1 Ball</span><strong>${formatLive(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatLive(two)}</strong></div></div>`;
+        if(common===9){
+          body=`<p class="shared-through"><strong>Through 9</strong></p>${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front`)}`;
+        }
+      } else {
+        const one=runningSharedState(a.card.ballScores.oneBall,b.card.ballScores.oneBall,common);
+        const two=runningSharedState(a.card.ballScores.secondGame,b.card.ballScores.secondGame,common);
+        body=`<div class="shared-front-finals">${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front`)}</div><p class="shared-through"><strong>Back — Through ${common}</strong></p><div class="shared-running"><div><span>1 Ball</span><strong>${formatLive(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatLive(two)}</strong></div></div>`;
+        if(common===18){
+          body=`<div class="shared-front-finals">${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front`)}</div><p class="shared-through"><strong>Through 18</strong></p>${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,9,'1 Ball Back')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,9,`${secondLabel} Back`)}`;
+        }
+      }
+      item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3>${body}`;
       if(a.team.confirmed&&b.team.confirmed){ const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='View final match';btn.addEventListener('click',()=>renderComparison(a.card,b.card));item.appendChild(btn); }
     }
     sharedLiveComparisons.appendChild(item);
@@ -1924,7 +1936,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.4.3 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.4.4 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

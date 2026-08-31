@@ -667,3 +667,11 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Unfinished matches still use the separate `Cancel unfinished match` action.
 - Completed team button wording is now `View 1 Ball / 2 Ball` for four-player teams or `View 1 Ball / 2+3 Ball` for five-player teams.
 - No Supabase migration is required for this update.
+
+## v7.4.4
+- Simplified live Head-to-Head states: ties show only 0-0 / 1-1; leaders show state plus team name (for example, 1-0 Team Paul).
+- Removed live “All Square” and “winning X bets” explanatory text.
+- Head-to-head cards prominently show the common hole through which both teams have completed.
+- Completed front-nine results remain visible in a smaller final section while the back nine is live.
+- Hole 9 and Hole 18 show final nine results with winner/bets or Jacked.
+- No scoring, press, settlement, database, or Supabase logic changed.
