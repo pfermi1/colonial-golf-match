@@ -381,8 +381,8 @@ function completedPairResult(aTeam,bTeam,playerCount) {
   const a=sharedTeamCard(aTeam,playerCount), b=sharedTeamCard(bTeam,playerCount);
   const nameA=sharedDisplayTeamName(aTeam), nameB=sharedDisplayTeamName(bTeam);
   const games=[
-    {label:'1 Ball Front 9',a:a.ballScores.oneBall.slice(0,9),b:b.ballScores.oneBall.slice(0,9)},
-    {label:'1 Ball Back 9',a:a.ballScores.oneBall.slice(9),b:b.ballScores.oneBall.slice(9)},
+    {label:'1 Ball Front 9 Final',a:a.ballScores.oneBall.slice(0,9),b:b.ballScores.oneBall.slice(0,9)},
+    {label:'1 Ball Back 9 Final',a:a.ballScores.oneBall.slice(9),b:b.ballScores.oneBall.slice(9)},
     {label:`${playerCount===5?'2+3 Ball':'2 Ball'} Front 9`,a:a.ballScores.secondGame.slice(0,9),b:b.ballScores.secondGame.slice(0,9)},
     {label:`${playerCount===5?'2+3 Ball':'2 Ball'} Back 9`,a:a.ballScores.secondGame.slice(9),b:b.ballScores.secondGame.slice(9)}
   ];
@@ -581,14 +581,14 @@ function renderSharedLiveComparisons() {
         const two=runningSharedState(a.card.ballScores.secondGame,b.card.ballScores.secondGame,common);
         body=`<p class="shared-through"><strong>Through ${common}</strong></p><div class="shared-running"><div><span>1 Ball</span><strong>${formatLive(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatLive(two)}</strong></div></div>`;
         if(common===9){
-          body=`<p class="shared-through"><strong>Through 9</strong></p>${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front 9')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front 9`)}`;
+          body=`<p class="shared-through"><strong>Through 9</strong></p>${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front 9 Final')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front 9 Final`)}`;
         }
       } else {
         const one=runningSharedState(a.card.ballScores.oneBall,b.card.ballScores.oneBall,common);
         const two=runningSharedState(a.card.ballScores.secondGame,b.card.ballScores.secondGame,common);
-        body=`<div class="shared-front-finals">${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front 9')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front 9`)}</div><p class="shared-through"><strong>Back — Through ${common}</strong></p><div class="shared-running"><div><span>1 Ball</span><strong>${formatLive(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatLive(two)}</strong></div></div>`;
+        body=`<div class="shared-front-finals">${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front 9 Final')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front 9 Final`)}</div><p class="shared-through"><strong>Back — Through ${common}</strong></p><div class="shared-running"><div><span>1 Ball</span><strong>${formatLive(one)}</strong></div><div><span>${secondLabel}</span><strong>${formatLive(two)}</strong></div></div>`;
         if(common===18){
-          body=`<div class="shared-front-finals">${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front 9')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front 9`)}</div><p class="shared-through"><strong>Through 18</strong></p>${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,9,'1 Ball Back 9')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,9,`${secondLabel} Back 9`)}`;
+          body=`<div class="shared-front-finals">${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,0,'1 Ball Front 9 Final')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,0,`${secondLabel} Front 9 Final`)}</div><p class="shared-through"><strong>Through 18</strong></p>${formatFinal(a.card.ballScores.oneBall,b.card.ballScores.oneBall,9,'1 Ball Back 9 Final')}${formatFinal(a.card.ballScores.secondGame,b.card.ballScores.secondGame,9,`${secondLabel} Back 9 Final`)}`;
         }
       }
       item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3>${body}`;

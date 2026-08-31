@@ -681,3 +681,8 @@ The shared-match lobby is now the actual startup screen. The old local Live & Co
 - Nine summaries use `1 Ball Front 9`, `2 Ball Front 9` / `2+3 Ball Front 9`, and corresponding Back 9 labels.
 - Nine results use the Colonial final state directly, e.g. `1-0 Team Paul`; tied states remain simply `0-0` or `1-1`.
 - No scoring, press, settlement, database, or Supabase changes.
+
+## v7.4.4 completed-nine wording
+Head-to-head completed-nine display is now intended to read:
+`1 Ball Front 9 Final    1-0 Team Paul`
+with no redundant `wins 1 bet` / `wins 2 bets` explanation.
