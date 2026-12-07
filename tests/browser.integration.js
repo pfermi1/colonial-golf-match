@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { randomUUID } = require('node:crypto');
 const { chromium, webkit, devices } = require('playwright');
 const { startBackend } = require('./local-backend');
 const quota = require('../quota');
@@ -159,7 +160,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
     ]);
     await page.locator('[data-score="' + (i + 1) + '"]').click();
     await click(page, 'Review scorecard');
-    await page.getByLabel('Second player verified the gross scores and Quota points.').check();
+    assert.equal(await page.locator('#quotaCardPanel input[type=checkbox]').count(), 0);
     await click(page, 'Confirm and lock scores');
     await page.locator(i ? '#completedMatchPanel' : '#sharedMatchPanel').waitFor();
   }
@@ -177,6 +178,58 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.getByRole('button', { name: new RegExp(`Completed Match Quota .*Match ${code}`, 'i') }).click();
   await click(creator, 'Delete completed match');
   await creator.locator('#sharedHomePanel').waitFor();
+
+  // Reproduce the scenario where one scorekeeper claims and locks both teams.
+  const singleDevice = await backend.api({
+    action: 'create', gameType: 'quota', quota: { competition: 'team', bets: [],
+      teams: ['North', 'South'].map(name => Array.from({ length: 3 }, (_, i) => ({
+        id: randomUUID(), name: `${name} ${i + 1}`, index: 8.4, tee: 'Silver'
+      }))) }
+  });
+  assert.equal(singleDevice.status, 200);
+  const singleCode = singleDevice.payload.match.code;
+  await click(a, 'Home');
+  await click(a, 'Join a Match');
+  await a.getByLabel('4-digit match code').fill(singleCode);
+  await click(a, 'Open match');
+  for (const slot of [1, 2]) {
+    await a.locator(`[data-claim="${slot}"]`).click();
+    await a.locator('#quotaEntryPanel').waitFor();
+    await click(a, 'Save & exit');
+    await a.locator(`[data-score="${slot}"]`).waitFor();
+  }
+  const singleSession = await a.evaluate(() => JSON.parse(localStorage.getItem('colonialSharedMatchV72')));
+  assert.equal(Object.keys(singleSession.captains).length, 2);
+  const singleAuth = { code: singleCode, captains: singleSession.captains };
+  for (const slot of [1, 2]) {
+    const current = await backend.api({ action: 'state', ...singleAuth });
+    const team = current.payload.teams[slot - 1];
+    const scores = team.playerNames.map(() => quota.course.pars.map((par, i) => i === 17 ? null : par));
+    const update = await backend.api({
+      action: 'update', ...singleAuth, slotNumber: slot, teamId: team.id,
+      captainToken: singleAuth.captains[team.id], scores, currentHole: 17, revision: team.updatedAt
+    });
+    assert.equal(update.status, 200, JSON.stringify(update.payload));
+    await click(a, 'Refresh now');
+    await a.waitForFunction(
+      ({ teamId, updatedAt }) => sharedState.teams.some(t => t.id === teamId && t.updatedAt === updatedAt),
+      { teamId: team.id, updatedAt: update.payload.team.updatedAt }
+    );
+    await a.locator(`[data-score="${slot}"]`).click();
+    await click(a, 'Review scorecard');
+    assert.ok(await a.getByRole('button', { name: 'Confirm and lock scores' }).isDisabled());
+    await click(a, 'Edit scores');
+    for (const index of [0, 1, 2]) {
+      await a.locator(`[data-quota-player="${index}"] [data-gross="5"]`).click();
+    }
+    await click(a, 'Review scorecard');
+    assert.equal(await a.locator('#quotaCardPanel input[type=checkbox]').count(), 0);
+    await click(a, 'Confirm and lock scores');
+    if (slot === 1) await a.locator('[data-score="2"]').waitFor();
+    else await a.getByRole('heading', { name: `Completed Match ${singleCode}` }).waitFor();
+    const locked = await backend.api({ action: 'state', ...singleAuth });
+    assert.deepEqual(locked.payload.teams.map(t => t.confirmed), [true, slot === 2]);
+  }
 
   // Connect a separate browser to the private roster using its key.
   await gotoSetup(guest, url);

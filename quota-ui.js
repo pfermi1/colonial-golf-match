@@ -733,9 +733,8 @@ const QuotaUI = (() => {
         const earned = value.holes.reduce((sum, hole) => sum + data.individual.reduce((total, p) => total + (p.points[hole] ?? 0), 0), 0);
         return [value.label, result.quota, earned, holes.length === value.holes.length ? colored(result.result) : `${holes.length}/${value.holes.length} holes`];
       }))}
-      ${reviewing ? `<div class="quota-box"><label class="verify-check">
-        <input data-quota-verified type="checkbox" ${complete ? '' : 'disabled'}> <span>Second player verified the gross scores and Quota points.</span>
-        </label>${button('Confirm and lock scores', 'data-quota-confirm disabled', true)}
+      ${reviewing ? `<div class="quota-box">
+        ${button('Confirm and lock scores', `data-quota-confirm ${complete ? '' : 'disabled'}`, true)}
         <p class="status" data-score-status role="status">${complete ? '' : 'Enter all 18 scores for each golfer to confirm.'}</p></div>` : ''}`;
     showPanel(cardPanel);
     window.scrollTo(0, 0);
@@ -746,16 +745,14 @@ const QuotaUI = (() => {
       else dashboard();
     };
     if (!reviewing) return;
-    const verified = cardPanel.querySelector('[data-quota-verified]');
     const control = cardPanel.querySelector('[data-quota-confirm]');
-    verified.onchange = () => { control.disabled = !verified.checked; };
     control.onclick = async () => {
       const draft = roundDraft;
-      control.disabled = verified.disabled = back.disabled = true;
+      control.disabled = back.disabled = true;
       clearTimeout(saveTimer);
       try {
         if (!await flush(draft)) return;
-        await sharedApi({ ...scorePayload(draft, 'confirm'), verified: true });
+        await sharedApi(scorePayload(draft, 'confirm'));
         draft.locked = true;
         writeStorage(draft.storageKey, null);
         await dashboard();
@@ -763,8 +760,8 @@ const QuotaUI = (() => {
         draft.conflict = /changed elsewhere|confirmed and locked/.test(error.message);
         status(draft, error.message);
       } finally {
-        verified.disabled = back.disabled = false;
-        control.disabled = !verified.checked || draft.conflict || draft.locked;
+        back.disabled = false;
+        control.disabled = !complete || draft.conflict || draft.locked;
       }
     };
   }
