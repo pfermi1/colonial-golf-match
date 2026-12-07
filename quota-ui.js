@@ -1,0 +1,773 @@
+const QuotaUI = (() => {
+  const rules = globalThis.ColonialQuota;
+  const setupPanel = document.querySelector('#quotaSetupPanel');
+  const entryPanel = document.querySelector('#quotaEntryPanel');
+  const cardPanel = document.querySelector('#quotaCardPanel');
+  const rosterKeyName = 'colonialQuotaRosterKey';
+  const competitionNames = { individual: 'Individual Quota', team: 'Team Quota', both: 'Individual and Team Quota' };
+  const money = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+  const esc = value => escapeHtml(String(value));
+  const signed = value => value === null ? '—' : value > 0 ? `+${Number(value.toFixed(2))}` : value < 0 ? `−${Number((-value).toFixed(2))}` : '0';
+  const colored = value => `<span class="${value > 0 ? 'quota-positive' : value < 0 ? 'quota-negative' : ''}">${signed(value)}</span>`;
+  const signedMoney = cents => cents === 0 ? money(0) : `${cents > 0 ? '+' : '−'}${money(Math.abs(cents))}`;
+  const courseHandicapText = handicap => handicap < 0 ? `+${-handicap}` : String(handicap);
+  const groupName = team => `Team ${team.playerNames[0]}`;
+  const button = (label, attr, primary = false) => `<button type="button" class="${primary ? 'primary' : 'secondary'}" ${attr}>${label}</button>`;
+  const table = (head, rows) => `<div class="quota-table" tabindex="0"><table><thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map((v, i) => i ? `<td>${v}</td>` : `<th scope="row">${v}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  let setup;
+  let rosterToken = readStorage(rosterKeyName) || '';
+  let roundDraft;
+  let activeSave;
+  let saveTimer;
+  let claiming = false;
+  let standingsSort = { team: 'overall', individual: 'overall' };
+
+  function readStorage(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      return true;
+    } catch { return false; }
+  }
+
+  function openSetup() {
+    setup = { competition: 'both', golfers: [], selected: new Set(), teamSize: 0,
+      teams: null, roster: null, seed: 0, bets: {}, stage: 'roster' };
+    renderSetup();
+    showPanel(setupPanel);
+    window.scrollTo(0, 0);
+    if (rosterToken) runSetup(() => connectRoster(rosterToken));
+  }
+
+  const setupMessage = message => { setupPanel.querySelector('[data-quota-message]').textContent = message; };
+
+  async function runSetup(operation, control) {
+    const current = setup;
+    if (current.busy) return;
+    current.busy = true;
+    if (control) control.disabled = true;
+    setupMessage('');
+    try { await operation(); }
+    catch (error) { if (setup === current) setupMessage(error.message); }
+    finally {
+      current.busy = false;
+      if (control?.isConnected) control.disabled = false;
+    }
+  }
+
+  function applyRoster(roster, token, selectIds = new Set()) {
+    rosterToken = token;
+    writeStorage(rosterKeyName, token);
+    setup.roster = roster;
+    setup.golfers = roster.golfers;
+    setup.selected = new Set(roster.golfers.filter(p => selectIds.has(p.id)).map(p => p.id));
+    setup.teams = null;
+    renderSetup();
+  }
+
+  async function connectRoster(token, keepSelection = false) {
+    const current = setup;
+    const roster = await sharedApi({ action: 'roster-read', token });
+    if (setup === current) applyRoster(roster, token, keepSelection ? current.selected : new Set());
+  }
+
+  async function saveGolfers(golfers, selected) {
+    const current = setup;
+    if (current.roster) {
+      const roster = await sharedApi({ action: 'roster-write', token: rosterToken, revision: current.roster.revision, golfers });
+      if (setup !== current) return;
+      applyRoster(roster, rosterToken, selected);
+    } else {
+      if (new Set(golfers.map(p => p.name.toLowerCase())).size !== golfers.length) {
+        throw new Error('That name is already in the roster. Add a last initial if two golfers share a name.');
+      }
+      setup.golfers = golfers;
+      setup.selected = selected;
+      setup.teams = null;
+      renderSetup();
+    }
+  }
+
+  function renderSetup() {
+    const rosterStage = setup.stage === 'roster';
+    setupPanel.innerHTML = `
+      <div class="review-head"><div><p class="eyebrow">Quota</p><h2>${rosterStage ? 'Select today’s golfers' : 'Review groups and bets'}</h2></div>
+      ${button(rosterStage ? 'Back' : 'Edit roster', 'data-setup-back')}</div>
+      ${rosterStage ? rosterMarkup() : teamsMarkup()}
+      <p class="status" data-quota-message aria-live="polite"></p>`;
+    setupPanel.querySelector('[data-setup-back]').onclick = () => {
+      if (setup.busy) return;
+      if (rosterStage) showPanel(sharedCreatePanel);
+      else { setup.stage = 'roster'; renderSetup(); }
+    };
+    if (rosterStage) bindRoster();
+    else bindTeams();
+  }
+
+  function rosterMarkup() {
+    const rows = setup.golfers.map(g => [
+      `<label class="quota-roster-check"><input type="checkbox" data-select="${g.id}" ${setup.selected.has(g.id) ? 'checked' : ''}> <span>${esc(g.name)}</span></label>`,
+      rules.formatIndex(g.index), esc(g.tee), courseHandicapText(g.courseHandicap), g.quota,
+      button('Edit', `data-roster-edit="${g.id}" aria-label="Edit ${esc(g.name)}"`)
+    ]);
+    return `
+      <label class="field"><span>Competition</span><select aria-label="Competition" data-competition>${Object.entries(competitionNames).map(([key, name]) =>
+        `<option value="${key}" ${key === setup.competition ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+      <details class="quota-box"><summary>${setup.roster ? 'Saved group roster connected' : 'Use a saved group roster'}</summary>
+      ${setup.roster ? `
+        <label class="field"><span>Private roster key</span><input data-roster-key readonly type="password" value="${esc(rosterToken)}"></label>
+        <p class="help">Keep this key to open or edit this group’s roster on another device.</p>
+        <div class="quota-actions">${button('Show key', 'data-show-key')}${button('Copy key', 'data-copy-key')}
+        ${button('Reload roster', 'data-roster-reload')}${button('Disconnect', 'data-roster-disconnect')}</div>` : `
+        <p class="help">Save golfers for future rounds with a private group key, or add golfers for today’s match below.</p>
+        <form data-roster-connect><label class="field"><span>Existing roster key</span><input name="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <div class="quota-actions"><button type="submit" class="secondary">Open roster</button>${button('Create saved roster', 'data-roster-create')}</div></form>`}
+      </details>
+      ${rows.length ? table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Quota', 'Edit'], rows) : ''}
+      <p class="help" data-selection-count></p>
+      <div class="quota-actions">${button('Add golfer', 'data-roster-add')}${button('Review selected golfers', 'data-roster-review', true)}</div>
+      <div data-golfer-editor></div>`;
+  }
+
+  function bindRoster() {
+    const panel = setupPanel;
+    const count = () => {
+      panel.querySelector('[data-selection-count]').textContent = `${setup.selected.size} selected`;
+      panel.querySelector('[data-roster-review]').disabled = !setup.selected.size;
+    };
+    count();
+    panel.querySelector('[data-competition]').onchange = event => {
+      setup.competition = event.target.value;
+      setup.teams = null;
+    };
+    panel.querySelectorAll('[data-select]').forEach(input => {
+      input.onchange = () => {
+        if (input.checked && setup.selected.size >= rules.maxPlayers) {
+          input.checked = false;
+          setupMessage(`Choose up to ${rules.maxPlayers} golfers for one match.`);
+          return;
+        }
+        if (input.checked) setup.selected.add(input.dataset.select);
+        else setup.selected.delete(input.dataset.select);
+        setup.teams = null;
+        count();
+      };
+    });
+    panel.querySelector('[data-roster-add]').onclick = () => editGolfer();
+    panel.querySelectorAll('[data-roster-edit]').forEach(control => {
+      control.onclick = () => editGolfer(setup.golfers.find(g => g.id === control.dataset.rosterEdit));
+    });
+    panel.querySelector('[data-roster-review]').onclick = () => {
+      if (setup.busy) return;
+      const sizes = rules.teamSizes(setup.selected.size);
+      if (setup.competition !== 'individual' && !sizes.length) {
+        setupMessage('Select enough golfers to make at least two equal groups of 3, 4 or 5.');
+        return;
+      }
+      if (!sizes.includes(setup.teamSize)) setup.teamSize = sizes[0] || 0;
+      setup.stage = 'teams';
+      renderSetup();
+    };
+    const connect = panel.querySelector('[data-roster-connect]');
+    if (connect) {
+      connect.onsubmit = event => {
+        event.preventDefault();
+        if (setup.golfers.length && !window.confirm('Replace today’s temporary roster with the saved group roster?')) return;
+        runSetup(() => connectRoster(connect.elements.token.value.trim().toLowerCase()), event.submitter);
+      };
+      const create = panel.querySelector('[data-roster-create]');
+      create.onclick = () => runSetup(async () => {
+        const current = setup;
+        const { token, ...roster } = await sharedApi({ action: 'roster-create' });
+        if (setup !== current) return;
+        // Store the new key immediately so a failed roster copy can be retried.
+        rosterToken = token;
+        writeStorage(rosterKeyName, token);
+        if (setup.golfers.length) {
+          setup.roster = roster;
+          try { await saveGolfers(setup.golfers, setup.selected); }
+          catch (error) { renderSetup(); throw error; }
+        } else applyRoster(roster, token);
+        setupPanel.querySelector('details').open = true;
+      }, create);
+    } else {
+      const input = panel.querySelector('[data-roster-key]');
+      panel.querySelector('[data-show-key]').onclick = event => {
+        input.type = input.type === 'password' ? 'text' : 'password';
+        event.target.textContent = input.type === 'text' ? 'Hide key' : 'Show key';
+      };
+      panel.querySelector('[data-copy-key]').onclick = async () => {
+        try { await navigator.clipboard.writeText(rosterToken); setupMessage('Roster key copied.'); }
+        catch { input.type = 'text'; input.select(); setupMessage('Select and copy the roster key.'); }
+      };
+      panel.querySelector('[data-roster-reload]').onclick = event =>
+        runSetup(() => connectRoster(rosterToken, true), event.currentTarget);
+      panel.querySelector('[data-roster-disconnect]').onclick = () => {
+        if (setup.busy || !window.confirm('Disconnect this device from the group roster? The saved roster will still be available with its key.')) return;
+        applyRoster({ golfers: [] }, '', new Set());
+        setup.roster = null;
+        renderSetup();
+      };
+    }
+  }
+
+  function editGolfer(player) {
+    if (setup.busy) return;
+    const box = setupPanel.querySelector('[data-golfer-editor]');
+    box.innerHTML = `<form class="quota-box" data-edit-form>
+      <h3>${player ? 'Edit golfer' : 'Add golfer'}</h3>
+      <label class="field"><span>Name</span><input name="golferName" required maxlength="40" value="${esc(player?.name || '')}"></label>
+      <label class="field"><span>Handicap Index</span><input name="golferIndex" required placeholder="8.4 or +2.1" value="${player ? rules.formatIndex(player.index) : ''}"></label>
+      <p class="help">Enter a plus Handicap Index with a leading +, such as +2.1.</p>
+      <label class="field"><span>Tee</span><select name="golferTee" aria-label="Tee">${Object.keys(rules.course.tees).map(tee =>
+        `<option ${tee === (player?.tee || 'Silver') ? 'selected' : ''}>${tee}</option>`).join('')}</select></label>
+      <p class="help" data-golfer-preview aria-live="polite"></p>
+      <div class="quota-actions"><button class="primary" type="submit">Save golfer</button>${button('Cancel', 'data-golfer-cancel')}
+      ${player ? button('Remove golfer', 'data-golfer-remove') : ''}</div><p class="status" data-editor-message aria-live="polite"></p></form>`;
+    const form = box.querySelector('form');
+    const id = player?.id || crypto.randomUUID();
+    const read = () => rules.golfer({
+      id, name: form.elements.golferName.value || 'Golfer',
+      index: form.elements.golferIndex.value, tee: form.elements.golferTee.value
+    });
+    const preview = () => {
+      const label = form.querySelector('[data-golfer-preview]');
+      try {
+        const g = read();
+        label.textContent = `Course handicap ${courseHandicapText(g.courseHandicap)} · Quota ${g.quota}`;
+      } catch { label.textContent = 'Enter an Index to calculate the course handicap and quota.'; }
+    };
+    form.oninput = preview;
+    preview();
+    form.elements.golferName.focus();
+    form.onsubmit = event => {
+      event.preventDefault();
+      runSetup(async () => {
+        const g = read();
+        const selected = new Set(setup.selected);
+        const golfers = player ? setup.golfers.map(p => p.id === id ? g : p) : [...setup.golfers, g];
+        if (!player && selected.size < rules.maxPlayers) selected.add(id);
+        try { await saveGolfers(golfers, selected); }
+        catch (error) {
+          form.querySelector('[data-editor-message]').textContent = error.message;
+          throw error;
+        }
+      }, event.submitter);
+    };
+    form.querySelector('[data-golfer-cancel]').onclick = () => { if (!setup.busy) box.replaceChildren(); };
+    const remove = form.querySelector('[data-golfer-remove]');
+    if (remove) remove.onclick = () => {
+      if (!window.confirm(`Remove ${player.name} from this roster?`)) return;
+      const selected = new Set(setup.selected);
+      selected.delete(id);
+      runSetup(() => saveGolfers(setup.golfers.filter(g => g.id !== id), selected), remove);
+    };
+  }
+
+  function selectedGolfers() {
+    return setup.golfers.filter(g => setup.selected.has(g.id));
+  }
+
+  function teamsMarkup() {
+    const individual = setup.competition === 'individual';
+    const golfers = selectedGolfers();
+    const groups = setup.teams;
+    const optionText = groups ? groups.flatMap((team, i) => team.map((p, j) =>
+      `<option value="${i},${j}">${esc(p.name)} · Group ${i + 1}</option>`)).join('') : '';
+    return `
+      <p class="help">${competitionNames[setup.competition]} · ${golfers.length} golfers</p>
+      <h3>Selected golfers</h3>
+      ${table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Quota'], golfers.map(g => [esc(g.name), rules.formatIndex(g.index), esc(g.tee), courseHandicapText(g.courseHandicap), g.quota]))}
+      ${individual ? '<p class="help">Golfers are assigned to scorekeeping groups of up to five. Each group claims one scorekeeper.</p>' :
+        `<label class="field"><span>Players per team</span><select aria-label="Players per team" data-quota-size>${rules.teamSizes(golfers.length).map(s =>
+          `<option ${s === setup.teamSize ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`}
+      ${button(groups ? 'Regenerate groups' : individual ? 'Assign scoring groups' : 'Build teams', 'data-build-groups', true)}
+      ${groups ? `
+        <div class="quota-groups">${groups.map((team, i) => `<article class="shared-team-card"><div><h3>${esc(`Team ${team[0].name}`)}</h3>
+          <p>${team.map((g, band) => esc(`${individual ? '' : String.fromCharCode(65 + band) + ' · '}${g.name} (${courseHandicapText(g.courseHandicap)})`)).join('<br>')}</p></div>
+          <strong>HCP ${courseHandicapText(rules.totalHandicap(team))} · Quota ${team.reduce((sum, g) => sum + g.quota, 0)}</strong>
+          ${individual ? `<label class="field"><span>Scoring group ${i + 1}</span></label>` : ''}</article>`).join('')}</div>
+        ${individual ? '' : `<p class="help">Handicap spread ${Math.max(...groups.map(rules.totalHandicap)) - Math.min(...groups.map(rules.totalHandicap))} strokes</p>`}
+        ${groups.length > 1 ? `<form class="quota-box" data-swap-form><h3>Swap golfers between groups</h3><div class="quota-actions">
+          <label class="field"><span>First golfer</span><select name="first" aria-label="First golfer">${optionText}</select></label>
+          <label class="field"><span>Second golfer</span><select name="second" aria-label="Second golfer">${optionText}</select></label>
+          <button type="submit" class="secondary">Swap golfers</button></div></form>` : ''}
+        <h3>Optional bets</h3><p class="help">Each amount is per player.</p>
+        <div class="quota-bets">${rules.betOptions(setup.competition).map(bet => `
+          <div class="quota-bet"><label><input type="checkbox" data-bet="${bet.key}" ${setup.bets[bet.key]?.selected ? 'checked' : ''}> ${bet.label}</label>
+          <label class="quota-amount"><span aria-hidden="true">$</span><input aria-label="${bet.label} amount per player" type="text" inputmode="decimal" maxlength="8" data-amount="${bet.key}" value="${esc(setup.bets[bet.key]?.amount || '')}" ${setup.bets[bet.key]?.selected ? '' : 'disabled'}></label></div>`).join('')}
+        </div>
+        <p><strong>Maximum possible loss per player <span data-max-loss></span></strong></p>
+        ${button('Create match code', 'data-quota-create', true)}` : ''}`;
+  }
+
+  function centsFromInput(value) {
+    const text = value.trim();
+    if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return cents >= 1 && cents <= rules.maxBetCents ? cents : null;
+  }
+
+  function selectedBets() {
+    return rules.betOptions(setup.competition).filter(bet => setup.bets[bet.key]?.selected)
+      .map(bet => ({ key: bet.key, cents: centsFromInput(setup.bets[bet.key].amount) }));
+  }
+
+  function bindTeams() {
+    const panel = setupPanel;
+    const size = panel.querySelector('[data-quota-size]');
+    if (size) size.onchange = () => {
+      setup.teamSize = Number(size.value);
+      setup.teams = null;
+      renderSetup();
+    };
+    panel.querySelector('[data-build-groups]').onclick = () => {
+      const golfers = selectedGolfers();
+      const seed = setup.seed++;
+      if (setup.competition === 'individual') {
+        const groupCount = Math.ceil(golfers.length / 5);
+        setup.teams = Array.from({ length: groupCount }, () => []);
+        golfers.forEach((g, i) => setup.teams[(i + seed) % groupCount].push(g));
+      } else setup.teams = rules.balance(golfers, setup.teamSize, seed);
+      renderSetup();
+    };
+    if (!setup.teams) return;
+    const swap = panel.querySelector('[data-swap-form]');
+    if (swap) swap.onsubmit = event => {
+      event.preventDefault();
+      const [a, i] = swap.elements.first.value.split(',').map(Number);
+      const [b, j] = swap.elements.second.value.split(',').map(Number);
+      if (a === b) { setupMessage('Choose golfers from different groups.'); return; }
+      [setup.teams[a][i], setup.teams[b][j]] = [setup.teams[b][j], setup.teams[a][i]];
+      renderSetup();
+    };
+    function showLoss() {
+      const bets = selectedBets();
+      panel.querySelector('[data-max-loss]').textContent = bets.some(bet => bet.cents === null) ? '—' :
+        money(bets.reduce((sum, bet) => sum + bet.cents, 0));
+    }
+    panel.querySelectorAll('[data-bet]').forEach(check => {
+      const key = check.dataset.bet;
+      const amount = panel.querySelector(`[data-amount="${key}"]`);
+      const store = () => {
+        setup.bets[key] = { selected: check.checked, amount: amount.value };
+        amount.disabled = !check.checked;
+        showLoss();
+      };
+      check.onchange = store;
+      amount.oninput = store;
+    });
+    showLoss();
+    const create = panel.querySelector('[data-quota-create]');
+    create.onclick = () => runSetup(async () => {
+      if (selectedBets().some(bet => bet.cents === null)) throw new Error('Enter a dollar amount for every selected bet.');
+      const config = { competition: setup.competition, teams: setup.teams, bets: selectedBets() };
+      rules.configuration(config);
+      const state = await sharedApi({ action: 'create', gameType: 'quota', quota: config });
+      standingsSort = { team: 'overall', individual: 'overall' };
+      openCreatedSharedMatch(state);
+    }, create);
+  }
+
+  function renderMatch(state) {
+    const { match, teams } = state;
+    const complete = sharedMatchIsComplete();
+    if (complete) {
+      completedMatchTitle.textContent = `Completed Match ${match.code}`;
+      completedMatchMeta.textContent = `${formatMatchDate(match.createdAt)} · ${competitionNames[match.quota.competition]}`;
+      deleteCompletedMatchButton.classList.toggle('hidden', !sharedSession.ownerToken);
+      completedMatchMessage.textContent = '';
+      renderTeamList(completedMatchTeams, state);
+      renderStandings(completedMatchResults, state, true);
+      showPanel(completedMatchPanel);
+      stopSharedPolling();
+      return;
+    }
+
+    sharedMatchTitle.textContent = competitionNames[match.quota.competition];
+    sharedMatchMeta.textContent = `${formatMatchDate(match.createdAt)} · ${teams.length} scoring ${teams.length === 1 ? 'group' : 'groups'}`;
+    sharedMatchCode.textContent = match.code;
+    cancelSharedMatchButton.classList.toggle('hidden', !sharedSession.ownerToken);
+    renderTeamList(sharedTeams, state);
+    if (sharedLiveComparisons.previousElementSibling !== refreshSharedMatchButton) {
+      sharedLiveComparisons.before(refreshSharedMatchButton);
+    }
+    renderStandings(sharedLiveComparisons, state, false);
+  }
+
+  function renderTeamList(container, state) {
+    container.innerHTML = state.teams.map(team => {
+      const mine = sharedSession.captains?.[team.id];
+      const status = team.confirmed ? 'Confirmed · locked' : team.claimed ? 'Scoring assigned' : 'Available to claim';
+      const action = !team.claimed ? button('Claim group', `data-claim="${team.slotNumber}"`, true) :
+        mine && !team.confirmed ? button('Score my group', `data-score="${team.slotNumber}"`, true) :
+        button('View scorecards', `data-card="${team.slotNumber}"`);
+      return `<article class="shared-team-card"><div class="shared-team-main">
+        <h3>${esc(groupName(team))}</h3><p>${team.playerNames.map(esc).join(', ')}</p>
+        <strong class="shared-team-status">${status}</strong></div><div class="saved-card-actions">${action}</div></article>`;
+    }).join('');
+    container.querySelectorAll('[data-claim]').forEach(control => {
+      control.onclick = async () => {
+        if (claiming) return;
+        const slotNumber = Number(control.dataset.claim);
+        const team = state.teams.find(t => t.slotNumber === slotNumber);
+        if (!window.confirm(`Claim ${groupName(team)} on this device? This device will enter scores for ${team.playerNames.join(', ')}.`)) return;
+        const session = sharedSession;
+        claiming = true;
+        container.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        document.querySelector('#leaveSharedMatchButton').disabled = true;
+        document.querySelector('#refreshSharedMatchButton').disabled = true;
+        cancelSharedMatchButton.disabled = true;
+        stopSharedPolling();
+        try {
+          const result = await sharedApi({ action: 'claim', code: state.match.code, slotNumber });
+          session.captains[result.team.id] = result.captainToken;
+          saveSharedSession();
+          openEntry(state.match, result.team);
+        } catch (error) {
+          try { await refreshSharedMatch(); } catch { /* Keep the claim error visible. */ }
+          sharedMatchMessage.textContent = error.message;
+          startSharedPolling();
+        } finally {
+          claiming = false;
+          container.querySelectorAll('button').forEach(b => { b.disabled = false; });
+          document.querySelector('#leaveSharedMatchButton').disabled = false;
+          document.querySelector('#refreshSharedMatchButton').disabled = false;
+          cancelSharedMatchButton.disabled = false;
+        }
+      };
+    });
+    if (claiming) container.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    container.querySelectorAll('[data-score]').forEach(control => {
+      control.onclick = () => openEntry(state.match, state.teams.find(t => t.slotNumber === Number(control.dataset.score)));
+    });
+    container.querySelectorAll('[data-card]').forEach(control => {
+      control.onclick = () => showCard(state.match, state.teams.find(t => t.slotNumber === Number(control.dataset.card)), false);
+    });
+  }
+
+  function renderStandings(container, state, complete) {
+    const config = state.match.quota;
+    const data = rules.results(config, state.teams);
+    const render = () => {
+      container.innerHTML = rules.competitions[config.competition].map(kind => {
+        const sort = standingsSort[kind];
+        const { rows, common } = rules.leaderboard(data[kind], sort);
+        const title = kind === 'team' ? 'Team leaderboard' : 'Individual leaderboard';
+        const segment = rules.segments[sort];
+        return `<section class="quota-section"><div class="quota-actions quota-standings-head"><h3>${title}</h3>
+          <label>Rank by <select data-quota-sort="${kind}">${Object.entries(rules.segments).map(([key, value]) =>
+            `<option value="${key}" ${sort === key ? 'selected' : ''}>${value.label}</option>`).join('')}</select></label></div>
+          ${complete ? '' : `<p class="help">Results use holes completed by every ${kind === 'team' ? 'team' : 'golfer'}.
+            The quota is prorated for those holes. Common holes: ${common.front.length} front · ${common.back.length} back · ${common.overall.length} overall.</p>`}
+          ${table([kind === 'team' ? 'Team' : 'Golfer', `${segment.label} quota`, 'Points earned',
+            'Holes scored', 'Front 9', 'Back 9', 'Overall'], rows.map(({ entry, segments }) => {
+            const recorded = segment.holes.filter(hole => entry.points[hole] !== null);
+            const earned = recorded.reduce((sum, hole) => sum + entry.points[hole], 0);
+            return [esc(entry.name), segments[sort].quota, recorded.length ? earned : '—',
+              `${recorded.length}/${segment.holes.length}`,
+              colored(segments.front.result), colored(segments.back.result), colored(segments.overall.result)];
+          }))}
+        </section>`;
+      }).join('') + (complete ? settlementMarkup(config, data) : '');
+      container.querySelectorAll('[data-quota-sort]').forEach(control => {
+        control.onchange = () => {
+          const kind = control.dataset.quotaSort;
+          standingsSort[kind] = control.value;
+          render();
+          container.querySelector(`[data-quota-sort="${kind}"]`).focus();
+        };
+      });
+    };
+    render();
+  }
+
+  function settlementMarkup(config, data) {
+    const settlement = rules.settlement(config.bets, data);
+    if (!settlement) return '<p class="status">Settlement is pending complete scorecards.</p>';
+    if (!settlement.bets.length) return '<h3>Settlement</h3><p>No monetary bets were selected.</p>';
+    return `<section class="quota-section"><h3>Bet results and settlement</h3>
+      ${settlement.bets.map(bet => `<article class="quota-box"><h4>${bet.label}</h4>
+        <p>${bet.pot === 0 ? 'All tied · no money owed.' :
+          `Winner${bet.winners.length === 1 ? '' : 's'} ${bet.winners.map(entry => esc(entry.name)).join(', ')}`}</p>
+        <p>Pot ${money(bet.pot)}${bet.pot ? ` · Winners receive ${money(bet.share)}${bet.remainder ? `–${money(bet.share + 1)}` : ''} each · Others owe ${money(bet.cents)} each` : ''}</p></article>`).join('')}
+      ${table(['Golfer', ...settlement.bets.map(bet => bet.label), 'Net'], data.individual.map(p => [
+        esc(p.name), ...settlement.bets.map(bet => signedMoney(bet.amounts[p.id])),
+        `<strong class="${settlement.net[p.id] > 0 ? 'quota-positive' : settlement.net[p.id] < 0 ? 'quota-negative' : ''}">${signedMoney(settlement.net[p.id])}</strong>`
+      ]))}
+      <p><strong>Total won ${money(settlement.won)} · Total owed ${money(settlement.lost)}</strong></p></section>`;
+  }
+
+  function openEntry(match, team) {
+    stopSharedPolling();
+    clearTimeout(saveTimer);
+    const storageKey = `colonialQuotaDraft:${team.id}`;
+    let cached;
+    try { cached = JSON.parse(readStorage(storageKey)); } catch { cached = null; }
+    const sameScores = cached && JSON.stringify(cached.scores) === JSON.stringify(team.scores) && cached.hole === team.currentHole;
+    if (sameScores) {
+      writeStorage(storageKey, null);
+      cached = null;
+    }
+    const conflict = Boolean(cached && cached.revision !== team.updatedAt);
+    roundDraft = {
+      match, team, storageKey, captainToken: sharedSession.captains[team.id],
+      hole: cached?.hole ?? team.currentHole, scores: cached?.scores ?? team.scores.map(row => [...row]),
+      revision: cached?.revision ?? team.updatedAt, dirty: Boolean(cached), conflict, locked: false,
+      status: conflict ? 'A different saved card exists. Reload the server card to resume.' : 'Scores saved'
+    };
+    showPanel(entryPanel);
+    renderEntry();
+    window.scrollTo(0, 0);
+    if (cached && !conflict) queueSave(roundDraft);
+  }
+
+  function saveLocally(draft) {
+    return writeStorage(draft.storageKey, JSON.stringify({ hole: draft.hole, scores: draft.scores, revision: draft.revision }));
+  }
+
+  function status(draft, message) {
+    draft.status = message;
+    if (draft !== roundDraft) return;
+    for (const panel of [entryPanel, cardPanel]) {
+      const target = panel.querySelector('[data-score-status]');
+      if (target) target.textContent = message;
+    }
+  }
+
+  function editDraft() {
+    roundDraft.dirty = true;
+    const saved = saveLocally(roundDraft);
+    status(roundDraft, saved ? 'Saving scores…' : 'Saving scores. Local device storage is unavailable.');
+    queueSave(roundDraft);
+  }
+
+  function queueSave(draft) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      await flush(draft);
+      if (draft === roundDraft && draft.conflict && !entryPanel.classList.contains('hidden')) renderEntry();
+    }, 260);
+  }
+
+  function scorePayload(draft, action) {
+    return {
+      action, code: draft.match.code, teamId: draft.team.id, slotNumber: draft.team.slotNumber,
+      captainToken: draft.captainToken, scores: draft.scores, currentHole: draft.hole, revision: draft.revision
+    };
+  }
+
+  async function flush(draft) {
+    if (draft.conflict || draft.locked) return false;
+    if (activeSave?.draft === draft) {
+      if (!await activeSave.promise) return false;
+      return flush(draft);
+    }
+    if (!draft.dirty) return true;
+    const promise = (async () => {
+      draft.dirty = false;
+      try {
+        const { team } = await sharedApi(scorePayload(draft, 'update'));
+        draft.revision = team.updatedAt;
+        if (draft.dirty) saveLocally(draft);
+        else {
+          writeStorage(draft.storageKey, null);
+          status(draft, 'Scores saved');
+        }
+        return true;
+      } catch (error) {
+        draft.dirty = true;
+        draft.conflict = /changed elsewhere|confirmed and locked/.test(error.message);
+        const local = saveLocally(draft);
+        status(draft, `${error.message} ${local ? 'Draft kept on this device.' : 'Keep this card open and retry.'}`);
+        return false;
+      }
+    })();
+    activeSave = { draft, promise };
+    const saved = await promise;
+    if (activeSave?.promise === promise) activeSave = null;
+    return saved && (!draft.dirty || await flush(draft));
+  }
+
+  function setScore(index, score) {
+    const draft = roundDraft;
+    if (draft.conflict || draft.locked) return;
+    if (draft.scores[index][draft.hole] === score) return;
+    draft.scores[index][draft.hole] = score;
+    editDraft();
+    renderEntry();
+    const selector = score === null ? '[data-clear-score]' : score <= 9 ? `[data-gross="${score}"]` : '[data-more-score]';
+    entryPanel.querySelector(`[data-quota-player="${index}"] ${selector}`)?.focus({ preventScroll: true });
+  }
+
+  function renderEntry() {
+    const draft = roundDraft;
+    const par = draft.match.quota.course.pars[draft.hole];
+    const entered = draft.scores.reduce((sum, row) => sum + row.filter(v => v !== null).length, 0);
+    const complete = entered === draft.scores.length * 18;
+    const holePoints = draft.scores.map(row => rules.scorePoints(row[draft.hole], par));
+    entryPanel.innerHTML = `
+      <div class="review-head"><div><p class="eyebrow">Match ${draft.match.code} · Quota</p>
+      <h2>${esc(groupName(draft.team))}</h2><p class="help">${entered}/${draft.scores.length * 18} scores entered</p></div>
+      ${button('Save &amp; exit', 'data-quota-exit')}</div>
+      ${draft.conflict ? `<p class="status" data-score-status role="status">${esc(draft.status)}</p>
+        ${button('Reload saved scores', 'data-reload-card', true)}` : `
+        <div class="live-hole-nav">${button('‹', `data-hole-step="-1" aria-label="Previous hole" ${draft.hole === 0 ? 'disabled' : ''}`)}
+          <label><strong>Hole ${draft.hole + 1} · Par ${par}</strong>
+            <select data-hole-select aria-label="Jump to hole">${draft.match.quota.course.pars.map((_, i) =>
+              `<option value="${i}" ${draft.hole === i ? 'selected' : ''}>${i + 1}${draft.scores.every(row => row[i] !== null) ? ' ✓' : ''}</option>`).join('')}</select></label>
+          ${button('›', `data-hole-step="1" aria-label="Next hole" ${draft.hole === 17 ? 'disabled' : ''}`)}</div>
+        <div class="live-entry-players">${draft.team.playerNames.map((name, index) => {
+          const current = draft.scores[index][draft.hole];
+          return `<article class="quota-player" data-quota-player="${index}">
+            <div class="quota-player-head"><strong>${esc(name)}</strong>
+              <span>${current === null ? '— pts' : `${current} strokes · ${holePoints[index]} pts`}</span></div>
+            <div class="quota-score-buttons">${Array.from({ length: 9 }, (_, i) => i + 1).map(gross =>
+              button(gross, `data-gross="${gross}" aria-label="${esc(name)} score ${gross}" aria-pressed="${current === gross}"`, current === gross)).join('')}
+              ${button('10+', 'data-more-score aria-label="Enter 10 or more strokes"', (current ?? 0) >= 10)}
+              ${button('Clear', 'data-clear-score aria-label="Clear score"')}</div>
+            <form class="quota-actions hidden" data-more-form><label class="field"><span>Gross score (10–999)</span>
+              <input type="number" name="gross" inputmode="numeric" required min="10" max="999" step="1" value="${(current ?? 0) >= 10 ? current : ''}"></label>
+              <button class="primary" type="submit">Set score</button></form></article>`;
+        }).join('')}</div>
+        <p class="quota-hole-total"><strong>Group points ${holePoints.reduce((sum, points) => sum + (points ?? 0), 0)}</strong>
+          ${holePoints.includes(null) ? ' · hole in progress' : ''}</p>
+        <div class="quota-actions">
+          ${button('Review scorecard', 'data-review-card', true)}
+          ${button('Next hole', `data-hole-step="1" ${draft.hole === 17 ? 'disabled' : ''}`)}</div>
+        ${complete ? '<p class="help">All scores entered. Review and confirm to lock this card.</p>' : ''}
+        <p class="status" data-score-status role="status">${esc(draft.status)}</p>`}`;
+    entryPanel.querySelector('[data-quota-exit]').onclick = async event => {
+      event.currentTarget.disabled = true;
+      await exitEntry(draft);
+      if (!entryPanel.classList.contains('hidden')) renderEntry();
+    };
+    if (draft.conflict) {
+      entryPanel.querySelector('[data-reload-card]').onclick = async () => {
+        if (!window.confirm('Discard this device’s pending edits and load the saved scorecard?')) return;
+        writeStorage(draft.storageKey, null);
+        await dashboard();
+      };
+      return;
+    }
+
+    const jump = hole => {
+      draft.hole = hole;
+      editDraft();
+      renderEntry();
+    };
+    entryPanel.querySelector('[data-hole-select]').onchange = event => jump(Number(event.target.value));
+    entryPanel.querySelectorAll('[data-hole-step]').forEach(control => {
+      control.onclick = () => jump(draft.hole + Number(control.dataset.holeStep));
+    });
+    entryPanel.querySelectorAll('[data-quota-player]').forEach(item => {
+      const index = Number(item.dataset.quotaPlayer);
+      item.querySelectorAll('[data-gross]').forEach(control => {
+        control.onclick = () => setScore(index, Number(control.dataset.gross));
+      });
+      item.querySelector('[data-clear-score]').onclick = () => setScore(index, null);
+      const more = item.querySelector('[data-more-form]');
+      item.querySelector('[data-more-score]').onclick = () => {
+        more.classList.toggle('hidden');
+        if (!more.classList.contains('hidden')) more.elements.gross.focus();
+      };
+      more.onsubmit = event => {
+        event.preventDefault();
+        setScore(index, Number(more.elements.gross.value));
+      };
+    });
+    entryPanel.querySelector('[data-review-card]').onclick = () => showCard(draft.match, { ...draft.team, scores: draft.scores }, true);
+  }
+
+  async function dashboard() {
+    sharedTeams.replaceChildren();
+    sharedMatchMessage.textContent = 'Loading shared scores…';
+    showPanel(sharedMatchPanel);
+    await refreshSharedMatch().catch(() => {});
+    if (sharedSession && !sharedMatchIsComplete()) startSharedPolling();
+    window.scrollTo(0, 0);
+  }
+
+  async function exitEntry(draft) {
+    clearTimeout(saveTimer);
+    if (!await flush(draft) && draft.dirty) {
+      if (!saveLocally(draft)) return;
+      if (!window.confirm('Scores are pending on this device. Exit and resume later?')) return;
+    }
+    await dashboard();
+  }
+
+  function showCard(match, team, reviewing) {
+    const group = match.quota.teams[team.slotNumber - 1];
+    const data = rules.results({ ...match.quota, teams: [group] }, [{ ...team, slotNumber: 1 }]);
+    const complete = data.individual.every(p => !p.points.includes(null));
+    cardPanel.innerHTML = `<div class="review-head"><div><p class="eyebrow">Match ${match.code} · Quota</p>
+      <h2>${esc(groupName(team))} scorecards</h2></div>
+      ${button(reviewing ? 'Edit scores' : 'Back', 'data-card-back')}</div>
+      ${data.individual.map(p => `<section class="quota-section"><h3>${esc(p.name)}</h3>
+        <p class="help">${esc(p.tee)} tees · Index ${rules.formatIndex(p.index)} · Course handicap ${courseHandicapText(p.courseHandicap)}</p>
+        ${table(['Segment', 'Gross', 'Quota', 'Points', 'Result'], Object.entries(rules.segments).map(([segment, value]) => {
+          const result = rules.segmentResult(p, segment);
+          const done = result.completed === value.holes.length;
+          return [value.label, result.gross ?? '—', result.quota, result.completed ? result.earned : '—',
+            done ? colored(result.result) : `${result.completed}/${value.holes.length} holes`];
+        }))}
+        ${['front', 'back'].map(segment => {
+          const { label, holes } = rules.segments[segment];
+          return table([label, ...holes.map(i => i + 1)], [
+            ['Par', ...holes.map(i => match.quota.course.pars[i])],
+            ['Gross', ...holes.map(i => p.scores[i] ?? '—')],
+            ['Points', ...holes.map(i => p.points[i] ?? '—')]
+          ]);
+        }).join('')}
+      </section>`).join('')}
+      <h3>Group totals</h3>
+      ${table(['Segment', 'Quota', 'Points', 'Result'], Object.entries(rules.segments).map(([segment, value]) => {
+        const t = data.team[0];
+        const holes = value.holes.filter(hole => t.points[hole] !== null);
+        const result = rules.segmentResult(t, segment, holes);
+        const earned = value.holes.reduce((sum, hole) => sum + data.individual.reduce((total, p) => total + (p.points[hole] ?? 0), 0), 0);
+        return [value.label, result.quota, earned, holes.length === value.holes.length ? colored(result.result) : `${holes.length}/${value.holes.length} holes`];
+      }))}
+      ${reviewing ? `<div class="quota-box"><label class="verify-check">
+        <input data-quota-verified type="checkbox" ${complete ? '' : 'disabled'}> <span>Second player verified the gross scores and Quota points.</span>
+        </label>${button('Confirm and lock scores', 'data-quota-confirm disabled', true)}
+        <p class="status" data-score-status role="status">${complete ? '' : 'Enter all 18 scores for each golfer to confirm.'}</p></div>` : ''}`;
+    showPanel(cardPanel);
+    window.scrollTo(0, 0);
+    const back = cardPanel.querySelector('[data-card-back]');
+    back.onclick = () => {
+      if (reviewing) { showPanel(entryPanel); renderEntry(); window.scrollTo(0, 0); }
+      else if (sharedMatchIsComplete()) renderMatch(sharedState);
+      else dashboard();
+    };
+    if (!reviewing) return;
+    const verified = cardPanel.querySelector('[data-quota-verified]');
+    const control = cardPanel.querySelector('[data-quota-confirm]');
+    verified.onchange = () => { control.disabled = !verified.checked; };
+    control.onclick = async () => {
+      const draft = roundDraft;
+      control.disabled = verified.disabled = back.disabled = true;
+      clearTimeout(saveTimer);
+      try {
+        if (!await flush(draft)) return;
+        await sharedApi({ ...scorePayload(draft, 'confirm'), verified: true });
+        draft.locked = true;
+        writeStorage(draft.storageKey, null);
+        await dashboard();
+      } catch (error) {
+        draft.conflict = /changed elsewhere|confirmed and locked/.test(error.message);
+        status(draft, error.message);
+      } finally {
+        verified.disabled = back.disabled = false;
+        control.disabled = !verified.checked || draft.conflict || draft.locked;
+      }
+    };
+  }
+
+  return { panels: [setupPanel, entryPanel, cardPanel], openSetup, renderMatch };
+})();

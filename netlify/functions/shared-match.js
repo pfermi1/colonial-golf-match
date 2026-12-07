@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const quota = require('../lib/quota-api')({ sb, reply, hashToken, publicTeam, publicMatch });
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -13,6 +14,8 @@ exports.handler = async function(event) {
     const body = JSON.parse(event.body || '{}');
     const action = String(body.action || '');
 
+    if (['roster-create', 'roster-read', 'roster-write'].includes(action)) return await quota.roster(action, body);
+    if (action === 'create' && body.gameType === 'quota') return await quota.create(body);
     if (action === 'create') return await createMatch(body);
     if (action === 'state') return await getState(body);
     if (action === 'claim') return await claimTeam(body);
@@ -77,6 +80,18 @@ async function getState(body) {
   if (!/^\d{4}$/.test(code)) return reply(400, { error: 'Enter the 4-digit match code.' });
   const match = await findMatch(code);
   if (!match) return reply(404, { error: 'Match code not found.' });
+  if (match.game_type === 'quota') {
+    const teams = await loadTeams(match);
+    const ownerAuthorized = body.ownerToken && match.cancel_token_hash === hashToken(body.ownerToken);
+    const captainAuthorized = teams.some(team => {
+      const token = body.captains?.[team.id];
+      return typeof token === 'string' && team.captain_token_hash === hashToken(token);
+    });
+    if (teams.length && teams.every(team => team.captain_token_hash) && !ownerAuthorized && !captainAuthorized) {
+      return reply(403, { error: `All teams have been claimed for Match ${code}.` });
+    }
+    return reply(200, { match: publicMatch(match), teams: teams.map(publicTeam) });
+  }
   return reply(200, await stateForMatch(match));
 }
 
@@ -88,6 +103,7 @@ async function claimTeam(body) {
   const match = await findMatch(code);
   if (!match) return reply(404, { error: 'Match code not found.' });
   if (!Number.isInteger(slotNumber) || slotNumber < 1 || slotNumber > match.team_count) return reply(400, { error: 'Invalid team slot.' });
+  if (match.game_type === 'quota') return await quota.claim(match, slotNumber);
   if (!teamName) return reply(400, { error: 'Enter a team name.' });
   if (playerNames.length !== match.player_count || playerNames.some(n => !n)) return reply(400, { error: `Enter exactly ${match.player_count} player names.` });
 
@@ -114,6 +130,7 @@ async function updateTeam(body, confirm) {
 
   const match = await findMatch(code);
   if (!match) return reply(404, { error: 'Match code not found.' });
+  if (match.game_type === 'quota') return await quota.update(match, body, confirm);
   const teamResult = await sb(`/rest/v1/colonial_teams?id=eq.${encodeURIComponent(teamId)}&match_id=eq.${encodeURIComponent(match.id)}&select=*`, {}, true);
   const team = teamResult.ok && Array.isArray(teamResult.data) ? teamResult.data[0] : null;
   if (!team || team.captain_token_hash !== hashToken(captainToken)) return reply(403, { error: 'Only this team captain can change these scores.' });
@@ -160,6 +177,7 @@ async function cancelMatch(body) {
     return reply(403, { error: 'Only the phone that created this match can cancel it.' });
   }
 
+  if (match.game_type === 'quota') return await quota.remove(match, 'cancel', ownerToken);
   const teamsResult = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}&select=confirmed`, {}, true);
   if (!teamsResult.ok) throw new Error(teamsResult.error || 'Could not check match status.');
   const teams = Array.isArray(teamsResult.data) ? teamsResult.data : [];
@@ -188,6 +206,7 @@ async function deleteCompletedMatch(body) {
     return reply(403, { error: 'Only the phone that created this match can delete it.' });
   }
 
+  if (match.game_type === 'quota') return await quota.remove(match, 'delete', ownerToken);
   const teamsResult = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}&select=confirmed`, {}, true);
   if (!teamsResult.ok) throw new Error(teamsResult.error || 'Could not check match status.');
   const teams = Array.isArray(teamsResult.data) ? teamsResult.data : [];
@@ -210,9 +229,13 @@ async function findMatch(code) {
 }
 
 async function stateForMatch(match) {
+  return { match: publicMatch(match), teams: (await loadTeams(match)).map(publicTeam) };
+}
+
+async function loadTeams(match) {
   const teamsResult = await sb(`/rest/v1/colonial_teams?match_id=eq.${encodeURIComponent(match.id)}&select=*&order=slot_number.asc`, {}, true);
   if (!teamsResult.ok) throw new Error(teamsResult.error || 'Could not load teams.');
-  return { match: publicMatch(match), teams: (teamsResult.data || []).map(publicTeam) };
+  return teamsResult.data || [];
 }
 
 function publicMatch(match) {
@@ -222,6 +245,7 @@ function publicMatch(match) {
     playerCount: match.player_count,
     teamCount: match.team_count,
     gameType: match.game_type || (Number(match.player_count) === 5 ? 'one_two_plus_three' : 'one_two'),
+    ...(match.game_type === 'quota' ? { quota: match.quota_config } : {}),
     status: match.status,
     createdAt: match.created_at
   };

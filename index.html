@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#123b63">
   <title>Colonial Golf Match</title>
-  <link rel="stylesheet" href="styles.css?v=7.5.0">
+  <link rel="stylesheet" href="styles.css?v=7.6.0">
 </head>
 <body>
   <main class="shell">
     <header class="hero">
       <p class="eyebrow">Colonial Golf Match</p>
       <h1>Live scoring</h1>
-      <p>Enter each player’s score as the group finishes a hole. The 1 Ball / 2 Ball or 1 Ball / 2+3 Ball card is calculated automatically.</p>
+      <p>Enter each player’s score as the group finishes a hole. The app calculates your Ball or Quota results as you play.</p>
     </header>
 
     <section id="sharedHomePanel" class="card shared-home-card">
@@ -33,11 +33,17 @@
     <section id="sharedCreatePanel" class="card hidden">
       <div class="review-head"><div><p class="eyebrow">Create match</p><h2>Set up the round</h2></div><button id="cancelSharedCreateButton" class="secondary" type="button">Cancel</button></div>
       <label class="field"><span>Players per team</span><select id="sharedPlayerCount"><option value="4">4 players</option><option value="5">5 players</option></select></label>
-      <label class="field"><span>Game</span><select id="sharedGameType"><option value="one_two">1 / 2 Ball</option></select></label>
+      <label class="field"><span>Game</span><select id="sharedGameType">
+        <option value="one_two">1 / 2 Ball</option><option value="one_two_plus_three">1 / 2+3 Ball</option><option value="quota">Quota</option>
+      </select></label>
       <label class="field"><span>Number of teams</span><select id="sharedTeamCount"><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option><option value="5">5 teams</option><option value="6">6 teams</option></select></label>
       <button id="createSharedMatchNowButton" class="primary full-width" type="button">Create match code</button>
       <p id="sharedCreateMessage" class="status" aria-live="polite"></p>
     </section>
+
+    <section id="quotaSetupPanel" class="card hidden" aria-label="Quota setup"></section>
+    <section id="quotaEntryPanel" class="card hidden" aria-label="Quota score entry"></section>
+    <section id="quotaCardPanel" class="card hidden" aria-label="Quota scorecard"></section>
 
     <section id="sharedJoinPanel" class="card hidden">
       <div class="review-head"><div><p class="eyebrow">Join a Match</p><h2>Enter the match code</h2></div><button id="cancelSharedJoinButton" class="secondary" type="button">Cancel</button></div>
@@ -188,7 +194,7 @@
           <span>Select a scorecard already saved in Photos or Files.</span>
         </label>
       </div>
-      <p class="help compact-help">Version 7.5.0 · Multi-Game Foundation</p>
+      <p class="help compact-help">Version 7.6.0 · Quota Golf</p>
       <input id="cameraFile" class="hidden-file-input" type="file" accept="image/*" capture="environment">
       <input id="libraryFile" class="hidden-file-input" type="file" accept="image/*">
 
@@ -269,7 +275,7 @@
       </div>
       <div id="ballCardContent"></div>
     </section>
-    <footer class="version-footer">Version 7.5.0 · Multi-Game Foundation</footer>
+    <footer class="version-footer">Version 7.6.0 · Quota Golf</footer>
   
 
 
@@ -299,6 +305,8 @@
     <div id="holeDialogContent"></div>
   </dialog>
 
-  <script src="app.js?v=7.5.0" defer></script>
+  <script src="quota.js?v=7.6.0" defer></script>
+  <script src="quota-ui.js?v=7.6.0" defer></script>
+  <script src="app.js?v=7.6.0" defer></script>
 </body>
 </html>

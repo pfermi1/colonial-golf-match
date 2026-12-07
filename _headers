@@ -11,3 +11,9 @@
 
 /styles.css
   Cache-Control: no-cache, no-store, must-revalidate
+
+/quota.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/quota-ui.js
+  Cache-Control: no-cache, no-store, must-revalidate

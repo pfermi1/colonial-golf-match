@@ -1,3 +1,46 @@
+# Colonial Golf Match v7.6.0 · Quota Golf
+
+Quota adds individual and team competitions to the existing shared scoring app. The two Ball games remain available. This package is for the existing GitHub → Netlify deployment and the **colonial-golf-scores** Supabase project.
+
+## Upgrade the existing deployment
+
+1. Unzip the release. Confirm that `index.html`, `netlify.toml`, `_headers`, and the `netlify/` directory are at the top level of the extracted files.
+2. In Supabase, open **colonial-golf-scores → SQL Editor → New query**. Paste the full contents of `supabase-quota-migration.sql`, then click **Run**. Wait for success before deploying the app. The migration expects the existing v7.5.0 schema. It preserves existing match and team rows and can be run again. For a brand-new test database, apply `supabase-shared-match.sql`, `supabase-cancel-match-migration.sql`, and `supabase-game-type-migration.sql`, in that order, before the Quota migration.
+3. In your existing **Colonial Golf Match** GitHub repository, make a new branch from the branch Netlify deploys. Copy the extracted files into the existing app root, replacing same-named source files. On GitHub you can use **Add file → Upload files** with the extracted files and directories, then commit to the new branch. Check that `netlify/functions/shared-match.js` and `netlify/lib/quota-api.js` are in their respective directories. Merge into the branch Netlify deploys when you are ready. Keep the previous commit available for a code rollback.
+4. In Netlify, open the existing **Colonial Golf Match** site and watch **Deploys** for the GitHub commit. The existing `netlify.toml` publishes the app and bundles the functions. Keep the current `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `OPENAI_API_KEY` settings as configured. The service-role key belongs only in the function environment. Use the Git-triggered deploy so the Netlify functions are built.
+5. Open the site and check the footer for **Version 7.6.0 · Quota Golf**. Close and reopen an already-open Safari or Home Screen window to load the new page. The release retains Netlify’s no-cache headers and changes the CSS and JavaScript asset URLs to 7.6.0.
+6. Run the phone check below before using the release for a regular round. If rolling back the code, republish the previous Netlify deploy and leave the additive migration in place. v7.5.0 predates Quota and cannot interpret Quota matches, so use v7.6.0 to open them again.
+
+## Run a Quota match
+
+1. Choose **Start a Match → Quota → Set up Quota**. Pick Individual, Team, or Individual and Team.
+2. Add players for this round or connect a saved group roster. Check each golfer’s box, then choose **Review selected golfers**. Type a plus Handicap Index with the leading plus, for example `+2.1`.
+3. For Team Quota, choose an available size and **Build teams**. Review the handicap totals and quotas. To change the assignments, regenerate or swap two golfers across teams. Individual-only rounds assign scorekeepers to groups of up to five.
+4. Optionally enable any available bets and enter the amount per player. Confirm the maximum possible loss shown, then select **Create match code**.
+5. Each scorekeeper opens the match code and claims the assigned group. Tap a gross score, use **10+** for larger scores, and tap **Clear** to remove an entry. **Save & exit** returns to the standings and saves any pending change. If the connection drops, the phone keeps an unsent draft when browser storage is available. Reopen the card on that device to sync it once connected.
+6. After entering all scores, choose **Review scorecard**. A second player verifies the gross scores and points before you check the verification box and confirm. Once all groups lock their cards, the completed summary shows leaderboards, scorecards, and settlement for any selected bets.
+
+## Test on two phones
+
+1. On Phone A, open the site in Safari or from the Home Screen. Create a **combined Quota** match with six test players, two groups of three, a Team Front 9 bet and an Individual Overall 18 bet.
+2. Claim one group on Phone A. On Phone B, open **Join a Match**, enter the same four-digit code, and claim the other group. Verify that each phone shows its assigned players and can score only its own group. Try the code from a third device or independent browser profile and check for the all-teams-claimed message.
+3. Enter a few scores on both phones, including a score above 7, a correction, and a blank. Use **Save & exit** and **Refresh now**. Compare the standings and check that the shared results use common holes. Close and reopen the app, then use the saved match tile to resume.
+4. Complete both test cards. On each phone, review, verify and confirm. After the first group locks, check that settlement is still pending. After the second group locks, verify the final leaderboards, winnings, amounts owed, and individual scorecards. Check that only the creator can delete the completed match.
+5. Create and cancel a separate unfinished test match from the creator’s phone. Open an existing Ball match to verify historical access. Try a new five-player Ball match and check that 1 / 2 Ball and 1 / 2+3 Ball each remain selectable.
+
+## Implementation decisions
+
+- **Group rosters.** A saved roster has a private, random 48-character bearer key. Keep it somewhere safe. Anyone who has the key can open and update that roster. Supabase stores its hash. Match codes and roster keys are separate. Before all Quota groups are claimed, a four-digit match code grants access to its assigned names and match data. After the last claim, the API requires a valid captain or creator credential. The creator and captain credentials are kept in the device’s browser storage.
+- **Course handicap and quota.** The app uses the agreed Colonial men’s tees and pars and 100% course handicap. It rounds halves upward on the signed numeric scale and leaves zero or negative quotas as calculated. A nine-hole target is half the full-round target. Match snapshots include the course setup, golfers, handicaps and quotas as of creation.
+- **Scorekeeping groups.** Individual-only rounds may have uneven groups. Teams use equal groups of 3, 4 or 5. The app supports up to 60 players per match and 300 golfers per private roster. Automatic team generation keeps one golfer per handicap band and searches for lower handicap spreads. Manual swaps may cross bands.
+- **Exceptional scores.** An albatross or better earns 16 points. The app accepts gross scores of 1–999 and keeps a blank distinct from zero points.
+- **Live and final results.** Live standings prorate quota across holes shared by all entries on that leaderboard. Choose front, back or overall to change the ranking. Payouts are calculated after every group confirms. Quota has no presses.
+- **Payout rounding.** Bets and net balances use whole cents. When tied winners cannot split the pot evenly to the cent, leftover cents go one at a time in saved scorecard order. Bet entry allows $0.01–$10,000.00 per player. The app calculates settlement only.
+
+See `TESTING.md` for verification and the remaining deployment checks.
+
+---
+
 # Colonial Golf Match v1.7
 
 OCR-focused test build.
