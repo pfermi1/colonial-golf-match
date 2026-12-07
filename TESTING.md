@@ -1,4 +1,4 @@
-# Colonial Golf Match v7.6.0 test report
+# Colonial Golf Match v7.6.1 test report
 
 The release was tested locally against the bundled v7.5.0 schema and application. The shared-match tests run the actual Netlify handler and apply the actual migration to PostgreSQL through PGlite. A local adapter substitutes for Supabase’s PostgREST transport.
 
@@ -7,13 +7,13 @@ The release was tested locally against the bundled v7.5.0 schema and application
 | Quota rules | Passed six automated tests covering tee ratings and hole pars, handicap rounding and plus indexes, 3–5 player team sizes, balancing and manual swaps, gross-score points, incomplete holes, half quotas, standings, tied winners, fractional cents, and zero-sum settlement. |
 | Migration and preservation | Passed. Applied the migration twice with seeded historical data. Historical teams and scores survived. New API operations ran as a local equivalent of the Supabase service role. Anon and authenticated roles lacked direct access to the roster and both Quota RPCs. |
 | Shared match and roster API | Passed. Tested all three competition types, unequal individual scoring groups, invalid team sizes, separate roster keys, duplicate handling, concurrent roster revision checks, saved roster edits and removals, match snapshots, four-digit codes, competing claims, unauthorized edits, full-match join restriction, saved score corrections, confirmation and locking, and creator-only removal. |
-| Browser workflow | Passed on Chromium and WebKit with desktop and emulated iPhone sessions. Separate browser contexts created and claimed two groups, shared scores, resumed a match after reload, retried a failed save, confirmed both cards, viewed settlement and scorecards, deleted the completed test match, and opened the saved roster independently. |
+| Browser workflow | Passed on Chromium and WebKit with desktop and emulated iPhone sessions. Separate browser contexts created and claimed two groups, shared scores, resumed a match after reload, retried a failed save, confirmed both cards, viewed settlement and scorecards, deleted the completed test match, and opened the saved roster independently. A separate run claimed both teams on one device, entered the final hole for both teams, and locked each card directly. Confirm remained disabled while any score was blank. |
 | Ball game regression | Passed. API coverage created, opened, confirmed, and removed 4- and 5-player 1 / 2 Ball and 5-player 1 / 2+3 Ball matches. Browser checks verified the Ball calculations, a press beginning at two down, and a completed 1 / 2+3 Ball settlement. |
 | Deployment files | Passed local JavaScript syntax checks, Node 18-targeted esbuild bundling of the shared-match function, asset version checks, and ZIP integrity validation. |
 
 ## Production verification still pending
 
-The existing Netlify site, GitHub repository and live Supabase database were left untouched. The tests did not use real iPhones, a Netlify deploy, or the live Supabase REST endpoint. After deploying, use the README’s two-phone procedure to verify the migration, cross-phone sync on the production connection, and Safari and Home Screen cache refresh. The existing scorecard OCR service was outside this release’s test scope.
+The existing Netlify site, GitHub repository and live Supabase database were left untouched. The tests did not use real iPhones, a Netlify deploy, or the live Supabase REST endpoint. After deploying, use the README’s two-phone procedure to verify cross-phone sync on the production connection and Safari and Home Screen cache refresh. The v7.6.1 patch uses the existing Quota migration. The existing scorecard OCR service was outside this release’s test scope.
 
 ## Repeat the tests locally
 

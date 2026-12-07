@@ -94,12 +94,12 @@ test('Real PostgreSQL migration and production function lifecycle', async t => {
     await api({ action: 'state', ...auth });
 
     const score = ({ team, captainToken }, action, values = {}) => ({ action, code, captainToken, teamId: team.id,
-      slotNumber: team.slotNumber, currentHole: 1, revision: team.updatedAt, verified: true,
+      slotNumber: team.slotNumber, currentHole: 1, revision: team.updatedAt,
       scores: team.playerNames.map(() => Array(18).fill(4)), ...values });
     await api(score(first, 'update', { captainToken: second.captainToken }), 403);
     await api(score(first, 'update', { slotNumber: 2, scores: [Array(18).fill(4)] }), 403);
     await api(score(first, 'confirm', { scores: first.team.scores }), 400);
-    await api(score(first, 'confirm', { verified: false }), 400);
+    await api(score(first, 'confirm', { captainToken: second.captainToken }), 403);
     const scores = first.team.scores.map(row => [...row]);
     scores[0][0] = 12;
     const saved = await api(score(first, 'update', { scores }));

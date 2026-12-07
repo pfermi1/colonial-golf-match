@@ -41,7 +41,6 @@ module.exports = function quotaApi({ sb, reply, hashToken, publicTeam, publicMat
   }
 
   async function update(match, body, confirm) {
-    if (confirm && body.verified !== true) return reply(400, { error: 'Verify the scorecard before confirming.' });
     const slot = Number(body.slotNumber);
     const count = match.quota_config?.teams?.[slot - 1]?.length;
     if (!Number.isInteger(slot) || !count ||
