@@ -42,12 +42,6 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   }
 
   await gotoSetup(creator, url);
-  await creator.getByText('Use a saved group roster').click();
-  await click(creator, 'Create saved roster');
-  const codeKey = creator.locator('[data-roster-key]');
-  await codeKey.waitFor();
-  const rosterToken = await codeKey.inputValue();
-  assert.match(rosterToken, /^[a-f\d]{48}$/);
   for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill'].entries()) {
     await click(creator, 'Add golfer');
     await creator.getByLabel('Name', { exact: true }).fill(name);
@@ -62,15 +56,42 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   assert.match(await creator.locator('[data-golfer-preview]').textContent(), /Course handicap 8 · Quota 28/);
   await click(creator, 'Save golfer');
   await creator.locator('[data-edit-form]').waitFor({ state: 'hidden' });
+  await click(creator, 'Match options');
+  await click(creator, 'Set up Quota');
+  assert.equal(await creator.locator('[data-select]:checked').count(), 6);
   await click(creator, 'Review selected golfers');
+  await creator.getByRole('row', { name: /Steve.*Silver.*28/ }).waitFor();
+  await click(creator, 'Edit golfers');
+  assert.equal(await creator.locator('[data-select]:checked').count(), 6);
+  await creator.getByText('Use a saved group roster').click();
+  await click(creator, 'Create saved roster');
+  await creator.evaluate(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ url }) => {
+      window.testSharedRosterUrl = url;
+    } });
+  });
+  await click(creator, 'Share roster access');
+  const rosterLink = await creator.evaluate(() => window.testSharedRosterUrl);
+  const link = new URL(rosterLink);
+  assert.equal(link.origin, url);
+  assert.equal(link.search, '');
+  assert.match(link.hash, /^#quota-roster=[a-f\d]{48}$/);
+  const rosterToken = link.hash.slice('#quota-roster='.length);
+  assert.equal(await creator.locator('[data-select]:checked').count(), 6);
+  await click(creator, 'Review selected golfers');
+  await click(creator, 'Confirm golfers');
+  await creator.getByRole('checkbox', { name: 'Handicap Skins' }).check();
+  await creator.getByLabel('Tied holes').selectOption('carry');
+  await creator.getByRole('columnheader', { name: 'Skins strokes', exact: true }).waitFor();
   await click(creator, 'Build teams');
   assert.equal(await creator.locator('.quota-groups article').count(), 2);
   const initialGroups = await creator.locator('.quota-groups').innerText();
+  assert.match(initialGroups, /Steve · HCP 8 · Quota 28/);
   await creator.getByLabel('First golfer', { exact: true }).selectOption('0,0');
   await creator.getByLabel('Second golfer', { exact: true }).selectOption('1,0');
   await click(creator, 'Swap golfers');
   assert.notEqual(await creator.locator('.quota-groups').innerText(), initialGroups);
-  for (const [label, amount] of [['Team Front 9', '5'], ['Team Back 9', '5'], ['Team Overall 18', '10'], ['Individual Overall 18', '10']]) {
+  for (const [label, amount] of [['Team Front 9', '5'], ['Team Back 9', '5'], ['Team Overall 18 holes', '10'], ['Individual Overall 18', '10']]) {
     await creator.getByLabel(label, { exact: true }).check();
     await creator.getByRole('textbox', { name: `${label} amount per player`, exact: true }).fill(amount);
   }
@@ -79,6 +100,8 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.locator('#sharedMatchPanel').waitFor();
   const code = await creator.locator('#sharedMatchCode').textContent();
   assert.match(code, /^\d{4}$/);
+  await creator.getByRole('heading', { name: 'Handicap Skins', exact: true }).waitFor();
+  assert.equal((await backend.api({ action: 'state', code })).payload.match.quota.skins.ties, 'carry');
   assert.ok((await creator.locator('#sharedTeams').innerText()).includes('Paul'));
 
   async function join(page) {
@@ -171,6 +194,10 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.getByRole('heading', { name: 'Team leaderboard' }).waitFor();
   await creator.getByRole('heading', { name: 'Individual leaderboard' }).waitFor();
   await creator.getByRole('heading', { name: 'Bet results and settlement' }).waitFor();
+  await creator.getByRole('heading', { name: 'Team Overall 18 holes', exact: true }).waitFor();
+  await creator.getByRole('heading', { name: 'Handicap Skins', exact: true }).waitFor();
+  await creator.locator('#completedMatchResults').getByText('Hole-by-hole skins', { exact: true }).click();
+  await creator.getByRole('columnheader', { name: 'Stroke index', exact: true }).waitFor();
   await creator.locator('#completedMatchPanel [data-card="1"]').click();
   await creator.locator('#quotaCardPanel').getByRole('columnheader', { name: 'Front 9', exact: true }).first().waitFor();
   await click(creator, 'Back');
@@ -231,12 +258,36 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
     assert.deepEqual(locked.payload.teams.map(t => t.confirmed), [true, slot === 2]);
   }
 
-  // Connect a separate browser to the private roster using its key.
-  await gotoSetup(guest, url);
-  await guest.getByText('Use a saved group roster').click();
-  await guest.getByLabel('Existing roster key').fill(rosterToken);
-  await click(guest, 'Open roster');
+  // A shared link opens the roster on a new device and remembers its access.
+  await guest.goto(rosterLink);
   await guest.getByRole('button', { name: 'Edit Paul', exact: true }).waitFor();
+  assert.equal(new URL(guest.url()).hash, '');
+  assert.equal(await guest.evaluate(() => localStorage.getItem('colonialQuotaRosterKey')), rosterToken);
+  await guest.getByText('Saved group roster connected').click();
+  await guest.evaluate(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async text => { window.testCopiedRosterUrl = text; }
+    } });
+  });
+  await click(guest, 'Share roster access');
+  await guest.getByText('Roster link copied. Paste it into a message to share it.').waitFor();
+  assert.equal(await guest.evaluate(() => window.testCopiedRosterUrl), rosterLink);
+
+  const different = await backend.api({ action: 'roster-create' });
+  assert.equal(different.status, 200);
+  const otherRosterToken = different.payload.token;
+  const otherLink = `${url}/#quota-roster=${otherRosterToken}`;
+  await guest.goto(otherLink);
+  await guest.getByRole('button', { name: 'Keep current roster' }).waitFor();
+  await guest.getByRole('button', { name: 'Edit Paul', exact: true }).waitFor();
+  await click(guest, 'Keep current roster');
+  assert.equal(await guest.evaluate(() => localStorage.getItem('colonialQuotaRosterKey')), rosterToken);
+  await guest.goto(otherLink);
+  await click(guest, 'Switch roster');
+  await guest.locator('[data-select]').first().waitFor({ state: 'detached' });
+  assert.equal(await guest.evaluate(() => localStorage.getItem('colonialQuotaRosterKey')), otherRosterToken);
+  assert.equal(new URL(guest.url()).hash, '');
 
   await creator.reload();
   await click(creator, 'Start a Match');
@@ -286,5 +337,51 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   }
   await click(creator, 'Refresh now');
   await creator.getByText(/Team Other 1 owes Team Golfer 1 \$80 per man/).waitFor();
+  // Quota remembers participants even when the scorekeeper uses no shared roster.
+  const localRoster = await browser.newContext(contextOptions);
+  const local = await localRoster.newPage();
+  local.setDefaultTimeout(6500);
+  local.on('pageerror', error => errors.push(error.message));
+  local.on('dialog', dialog => dialog.accept());
+  await gotoSetup(local, url);
+  await local.getByLabel('Competition').selectOption('individual');
+  for (const [name, tee] of [['Regular Golfer', 'Gold'], ['Visiting Golfer', 'Blue'], ['Unused Golfer', 'Gold']]) {
+    await click(local, 'Add golfer');
+    assert.equal(await local.getByLabel('Tee', { exact: true }).inputValue(), 'Gold');
+    await local.getByLabel('Name', { exact: true }).fill(name);
+    await local.getByLabel('Handicap Index', { exact: true }).fill('8.4');
+    await local.getByLabel('Tee', { exact: true }).selectOption(tee);
+    await click(local, 'Save golfer');
+    await local.getByRole('button', { name: `Edit ${name}`, exact: true }).waitFor();
+  }
+  await local.getByRole('checkbox', { name: 'Unused Golfer', exact: true }).uncheck();
+  const createLocalRound = async () => {
+    await click(local, 'Review selected golfers');
+    await click(local, 'Confirm golfers');
+    await click(local, 'Assign scoring groups');
+    await click(local, 'Create match code');
+    await local.locator('#sharedMatchCode').waitFor();
+  };
+  await createLocalRound();
+  await gotoSetup(local, url);
+  await local.getByRole('row', { name: /Regular Golfer.*8.4.*Gold/ }).waitFor();
+  await local.getByRole('row', { name: /Visiting Golfer.*8.4.*Blue/ }).waitFor();
+  assert.equal(await local.getByRole('row', { name: /Unused Golfer/ }).count(), 0);
+  assert.equal(await local.locator('[data-select]:checked').count(), 0);
+  await click(local, 'Edit Regular Golfer');
+  await local.getByLabel('Handicap Index', { exact: true }).fill('9.3');
+  await click(local, 'Save golfer');
+  await local.getByRole('checkbox', { name: 'Regular Golfer', exact: true }).check();
+  await local.getByLabel('Competition').selectOption('individual');
+  await createLocalRound();
+  await gotoSetup(local, url);
+  assert.equal(await local.getByRole('row', { name: /Regular Golfer.*9.3.*Gold/ }).count(), 1);
+  await local.getByRole('row', { name: /Visiting Golfer.*8.4.*Blue/ }).waitFor();
+  await click(local, 'Edit Visiting Golfer');
+  await click(local, 'Remove golfer');
+  await local.getByRole('row', { name: /Visiting Golfer/ }).waitFor({ state: 'detached' });
+  await gotoSetup(local, url);
+  assert.equal(await local.getByRole('row', { name: /Visiting Golfer/ }).count(), 0);
+
   assert.deepEqual(errors, []);
 });

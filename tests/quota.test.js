@@ -103,6 +103,9 @@ test('Two-, three- and four-team pots and tied winners', () => {
       bets: [bet('team-overall')]
     });
     const { bets: [result], won, lost } = round.settle();
+    assert.equal(result.label, 'Team Overall 18 holes');
+    const savedBets = round.config.bets.map(item => ({ ...item, label: 'Team Overall 18' }));
+    assert.equal(q.settlement(savedBets, round.results).bets[0].label, 'Team Overall 18 holes');
     assert.equal(result.pot, (count - 1) * 4000);
     assert.equal(result.share, (count - 1) * 1000);
     assert.equal(result.winners.length, 1);
@@ -133,4 +136,48 @@ test('Individual winning pots, all tied, mixed bets and fractional-cent winners'
   assert.deepEqual(split.bets.map(b => Object.values(b.amounts).reduce((a, b) => a + b)), [0, 0, 0]);
   assert.equal(split.won, split.lost);
   assert.equal(Object.values(split.net).reduce((a, b) => a + b), 0);
+});
+
+test('Handicap Skins bases strokes on the lowest course handicap, including ties and plus handicaps', () => {
+  const players = [
+    { id: 'a', courseHandicap: -2 }, { id: 'b', courseHandicap: -2 },
+    { id: 'c', courseHandicap: 1 }, { id: 'd', courseHandicap: 18 }
+  ];
+  assert.deepEqual(q.skinsHandicaps(players), { a: 0, b: 0, c: 3, d: 20 });
+  const indexes = q.course.strokeIndexes;
+  assert.deepEqual([...indexes].sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.equal(indexes[7], 1);
+  assert.equal(indexes[12], 2);
+  assert.equal(indexes[14], 18);
+  assert.equal(q.strokesOnHole(20, indexes[7]), 2);
+  assert.equal(q.strokesOnHole(20, indexes[12]), 2);
+  assert.equal(q.strokesOnHole(20, indexes[14]), 1);
+  assert.equal(q.strokesOnHole(3, indexes[7]), 1);
+  assert.equal(q.strokesOnHole(3, indexes[8]), 0);
+  assert.equal(q.strokesOnHole(0, indexes[7]), 0);
+});
+
+test('Handicap Skins awards the unique low net, with optional carryover and pending scores', () => {
+  const players = [
+    { id: 'a', courseHandicap: 5, scores: [4, 4, null, 4, 4] },
+    { id: 'b', courseHandicap: 7, scores: [5, 4, 4, 5, 4] },
+    { id: 'c', courseHandicap: 5, scores: [5, 5, 4, 5, 4] }
+  ];
+  const indexes = [1, 3, 4, 2, 5];
+  const noCarry = q.skinsResults({ ties: 'none' }, indexes, players);
+  assert.deepEqual(noCarry.holes.map(hole => hole.status), ['tied', 'tied', 'pending', 'tied', 'tied']);
+  players[1].scores[3] = 4;
+  assert.equal(q.skinsResults({ ties: 'none' }, indexes, players).holes[3].winner.id, 'b');
+  assert.equal(q.skinsResults({ ties: 'carry' }, indexes, players).holes[3].status, 'pending');
+  players[0].scores[2] = 4;
+  const carry = q.skinsResults({ ties: 'carry' }, indexes, players);
+  assert.deepEqual(carry.totals, { a: 0, b: 4, c: 0 });
+  assert.equal(carry.holes[3].lowNet, 3);
+  assert.equal(carry.carried, 1);
+  assert.equal(q.skinsResults({ ties: 'none' }, indexes, players).totals.b, 1);
+  const teams = [golfers(2)];
+  assert.equal(q.configuration({ competition: 'individual', teams, bets: [] }).skins, undefined);
+  assert.deepEqual(q.configuration({ competition: 'individual', teams, bets: [], skins: { ties: 'carry' } }).skins, { ties: 'carry' });
+  assert.throws(() => q.configuration({ competition: 'individual', teams: [golfers(1)], bets: [], skins: { ties: 'carry' } }), /two golfers/);
+  assert.throws(() => q.configuration({ competition: 'individual', teams, bets: [], skins: { ties: 'invalid' } }), /tied holes/);
 });

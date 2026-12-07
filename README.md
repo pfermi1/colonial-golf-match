@@ -1,4 +1,4 @@
-# Colonial Golf Match v7.6.1 · Quota Golf
+# Colonial Golf Match v7.7.0 · Quota Golf
 
 Quota adds individual and team competitions to the existing shared scoring app. The two Ball games remain available. This package is for the existing GitHub → Netlify deployment and the **colonial-golf-scores** Supabase project.
 
@@ -8,17 +8,23 @@ Quota adds individual and team competitions to the existing shared scoring app. 
 2. If the Quota migration succeeded during the v7.6.0 upgrade, skip this step. Otherwise, in Supabase, open **colonial-golf-scores → SQL Editor → New query**. Paste the full contents of `supabase-quota-migration.sql`, then click **Run**. Wait for success before deploying the app. The migration expects the existing v7.5.0 schema. It preserves existing match and team rows and can be run again. For a brand-new test database, apply `supabase-shared-match.sql`, `supabase-cancel-match-migration.sql`, and `supabase-game-type-migration.sql`, in that order, before the Quota migration.
 3. In your existing **Colonial Golf Match** GitHub repository, make a new branch from the branch Netlify deploys. Copy the extracted files into the existing app root, replacing same-named source files. On GitHub you can use **Add file → Upload files** with the extracted files and directories, then commit to the new branch. Check that `netlify/functions/shared-match.js` and `netlify/lib/quota-api.js` are in their respective directories. Merge into the branch Netlify deploys when you are ready. Keep the previous commit available for a code rollback.
 4. In Netlify, open the existing **Colonial Golf Match** site and watch **Deploys** for the GitHub commit. The existing `netlify.toml` publishes the app and bundles the functions. Keep the current `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `OPENAI_API_KEY` settings as configured. The service-role key belongs only in the function environment. Use the Git-triggered deploy so the Netlify functions are built.
-5. Open the site and check the footer for **Version 7.6.1 · Quota Golf**. Close and reopen an already-open Safari or Home Screen window to load the new page. The release retains Netlify’s no-cache headers and changes the CSS and JavaScript asset URLs to 7.6.1.
-6. Run the phone check below before using the release for a regular round. If rolling back the code, republish the previous Netlify deploy and leave the additive migration in place. v7.5.0 predates Quota and cannot interpret Quota matches, so use v7.6.1 to open them again.
+5. Open the site and check the footer for **Version 7.7.0 · Quota Golf**. Close and reopen an already-open Safari or Home Screen window to load the new page. The release retains Netlify’s no-cache headers and changes the CSS and JavaScript asset URLs to 7.7.0.
+6. Run the phone check below before using the release for a regular round. If rolling back the code, republish the previous Netlify deploy and leave the additive migration in place. v7.5.0 predates Quota and cannot interpret Quota matches, so use v7.7.0 to open them again.
 
 ## Run a Quota match
 
 1. Choose **Start a Match → Quota → Set up Quota**. Pick Individual, Team, or Individual and Team.
-2. Add players for this round or connect a saved group roster. Check each golfer’s box, then choose **Review selected golfers**. Type a plus Handicap Index with the leading plus, for example `+2.1`.
-3. For Team Quota, choose an available size and **Build teams**. Review the handicap totals and quotas. To change the assignments, regenerate or swap two golfers across teams. Individual-only rounds assign scorekeepers to groups of up to five.
-4. Optionally enable any available bets and enter the amount per player. Confirm the maximum possible loss shown, then select **Create match code**.
+2. Select golfers from your past Quota matches, add new golfers, or connect a shared group roster. New golfers start on Gold tees. Use **Edit** to update a returning golfer’s Handicap Index or tees. Check each golfer’s box, then choose **Review selected golfers**. Review the roster and choose **Confirm golfers** to continue or **Edit golfers** to make changes. Type a plus Handicap Index with the leading plus, for example `+2.1`.
+3. For Team Quota, choose an available size and **Build teams**. Review each golfer’s quota beside their name and the handicap and quota totals for each team. To change the assignments, regenerate or swap two golfers across teams. Individual-only rounds assign scorekeepers to groups of up to five.
+4. Optionally turn on **Handicap Skins** and choose how tied holes work. Enable any Quota bets and enter the amount per player. Confirm the maximum possible loss shown, then select **Create match code**. With a local roster, the golfers in the match are added to your browser’s list for next time. With a shared roster, the golfers are already saved in that group.
 5. Each scorekeeper opens the match code and claims the assigned group. Tap a gross score, use **10+** for larger scores, and tap **Clear** to remove an entry. **Save & exit** returns to the standings and saves any pending change. If the connection drops, the phone keeps an unsent draft when browser storage is available. Reopen the card on that device to sync it once connected.
 6. After entering all scores, choose **Review scorecard**. Check the gross scores and points, then choose **Confirm and lock scores**. Once all groups lock their cards, the completed summary shows leaderboards, scorecards, and settlement for any selected bets.
+
+## Handicap Skins
+
+Select **Handicap Skins** in Quota setup to add an individual competition across all groups. The lowest Course Handicap in the match plays off zero, including all golfers tied for lowest. Other golfers get 100% of the difference, allocated using the Colonial South men’s stroke index. A difference above 18 gives one stroke per hole, plus the remaining strokes on the lowest indexes. The existing Gold tee default and tee-specific Course Handicap calculation still apply. [Colonial South scorecard](https://thegrint.com/golf-courses/us/tennessee/colonial-country-club/colonial-country-club)
+
+One outright low net wins a skin. The setup defaults to **No carryover**, or you can carry a tied hole forward until there is an outright winner. With carryovers enabled, live results resolve in hole order. Any skins still carried after the 18th hole stay unawarded. View the standings and hole-by-hole winners on the shared results page. Skins counts are separate from Quota dollar settlement.
 
 ## Test on two phones
 
@@ -30,7 +36,7 @@ Quota adds individual and team competitions to the existing shared scoring app. 
 
 ## Implementation decisions
 
-- **Group rosters.** A saved roster has a private, random 48-character bearer key. Keep it somewhere safe. Anyone who has the key can open and update that roster. Supabase stores its hash. Match codes and roster keys are separate. Before all Quota groups are claimed, a four-digit match code grants access to its assigned names and match data. After the last claim, the API requires a valid captain or creator credential. The creator and captain credentials are kept in the device’s browser storage.
+- **Group rosters.** A saved roster has a private, random 48-character bearer key. Choose **Share roster access** under **Saved group roster connected** to send a link. Opening it on another device loads the roster into Quota setup. The app asks before switching an existing roster on that device. Anyone with the link can open and update that roster, so share it only with roster managers. Supabase stores the key’s hash. Match codes and roster keys are separate. Before all Quota groups are claimed, a four-digit match code grants access to its assigned names and match data. After the last claim, the API requires a valid captain or creator credential. The creator and captain credentials are kept in the device’s browser storage.
 - **Course handicap and quota.** The app uses the agreed Colonial men’s tees and pars and 100% course handicap. It rounds halves upward on the signed numeric scale and leaves zero or negative quotas as calculated. A nine-hole target is half the full-round target. Match snapshots include the course setup, golfers, handicaps and quotas as of creation.
 - **Scorekeeping groups.** Individual-only rounds may have uneven groups. Teams use equal groups of 3, 4 or 5. The app supports up to 60 players per match and 300 golfers per private roster. Automatic team generation keeps one golfer per handicap band and searches for lower handicap spreads. Manual swaps may cross bands.
 - **Exceptional scores.** An albatross or better earns 16 points. The app accepts gross scores of 1–999 and keeps a blank distinct from zero points.

@@ -8,6 +8,8 @@
     name: 'Colonial Country Club',
     par: 72,
     pars: [5, 4, 3, 4, 3, 4, 5, 4, 4, 4, 4, 3, 4, 4, 3, 5, 4, 5],
+    // Men’s stroke index from the Colonial South scorecard.
+    strokeIndexes: [7, 5, 17, 3, 15, 11, 9, 1, 13, 12, 8, 16, 2, 6, 18, 10, 4, 14],
     tees: {
       Black: { rating: 75.3, slope: 138 },
       Blue: { rating: 73.8, slope: 136 },
@@ -138,15 +140,20 @@
     return best;
   }
 
+  function betLabel(kind, segment) {
+    if (kind === 'team' && segment === 'overall') return 'Team Overall 18 holes';
+    return `${kind === 'team' ? 'Team' : 'Individual'} ${segments[segment].label}`;
+  }
+
   function betOptions(competition) {
     return (competitions[competition] || []).flatMap(kind => Object.keys(segments).map(segment => ({
       key: `${kind}-${segment}`, kind, segment,
-      label: `${kind === 'team' ? 'Team' : 'Individual'} ${segments[segment].label}`
+      label: betLabel(kind, segment)
     })));
   }
 
   function configuration(input) {
-    const { competition, teams, bets } = input ?? {};
+    const { competition, teams, bets, skins } = input ?? {};
     if (!Object.hasOwn(competitions, competition) || !Array.isArray(teams) || !teams.length ||
         teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5)) {
       throw new Error('Choose a competition and assign every golfer to a scoring group.');
@@ -170,7 +177,10 @@
       seen.add(option.key);
       return { ...option, cents: bet.cents };
     });
-    return { competition, course, teams: normalized, bets: selected };
+    if (skins != null && (players.length < 2 || !['none', 'carry'].includes(skins.ties))) {
+      throw new Error('Handicap Skins needs at least two golfers and a rule for tied holes.');
+    }
+    return { competition, course, teams: normalized, bets: selected, ...(skins ? { skins: { ties: skins.ties } } : {}) };
   }
 
   function scorePoints(gross, par) {
@@ -195,6 +205,43 @@
         members: entries.map(p => p.id), targets: entries.reduce((sum, p) => sum + p.quota, 0) };
     });
     return { individual: players, team: teams };
+  }
+
+  function skinsHandicaps(players) {
+    const lowest = Math.min(...players.map(player => player.courseHandicap));
+    return Object.fromEntries(players.map(player => [player.id, player.courseHandicap - lowest]));
+  }
+
+  function strokesOnHole(handicap, strokeIndex) {
+    return Math.floor((handicap + 18 - strokeIndex) / 18);
+  }
+
+  function skinsResults(settings, strokeIndexes, players) {
+    const handicaps = skinsHandicaps(players);
+    const totals = Object.fromEntries(players.map(player => [player.id, 0]));
+    const carries = settings.ties === 'carry';
+    let carried = 0;
+    let waiting = false;
+    const holes = strokeIndexes.map((strokeIndex, hole) => {
+      const missing = players.some(player => !Number.isSafeInteger(player.scores[hole]) || player.scores[hole] < 1);
+      if (missing || waiting) {
+        waiting = carries;
+        return { hole, strokeIndex, status: 'pending' };
+      }
+      const nets = players.map(player => player.scores[hole] - strokesOnHole(handicaps[player.id], strokeIndex));
+      const lowNet = Math.min(...nets);
+      const leaders = players.filter((_, index) => nets[index] === lowNet);
+      if (leaders.length !== 1) {
+        if (carries) carried++;
+        return { hole, strokeIndex, status: 'tied', lowNet, carried };
+      }
+      const winner = leaders[0];
+      const won = 1 + carried;
+      totals[winner.id] += won;
+      carried = 0;
+      return { hole, strokeIndex, status: 'won', winner, lowNet, won };
+    });
+    return { handicaps, totals, holes, carried };
   }
 
   function segmentResult(entry, segment, holes = segments[segment].holes) {
@@ -238,7 +285,7 @@
         amounts[id] = share + Number(i < remainder);
       });
       Object.keys(net).forEach(id => { net[id] += amounts[id]; });
-      return { ...bet, winners, pot, share, remainder, amounts };
+      return { ...bet, label: betLabel(bet.kind, bet.segment), winners, pot, share, remainder, amounts };
     });
     const won = Object.values(net).reduce((sum, cents) => sum + Math.max(0, cents), 0);
     const lost = Object.values(net).reduce((sum, cents) => sum + Math.max(0, -cents), 0);
@@ -246,5 +293,6 @@
   }
 
   return { course, segments, maxPlayers, maxBetCents, competitions, golfer, formatIndex, teamSizes,
-    totalHandicap, balance, betOptions, configuration, scorePoints, results, segmentResult, leaderboard, settlement };
+    totalHandicap, balance, betOptions, configuration, scorePoints, results, segmentResult, leaderboard, settlement,
+    skinsHandicaps, strokesOnHole, skinsResults };
 });

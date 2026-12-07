@@ -207,7 +207,9 @@ renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
 refreshSharedGameOptions();
-showPanel(sharedHomePanel); // v7.6.1 shared-first startup
+showPanel(sharedHomePanel);
+QuotaUI.openRosterLink();
+window.addEventListener('hashchange', QuotaUI.openRosterLink);
 
 
 
@@ -1989,7 +1991,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.6.1 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.7.0 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 
