@@ -42,7 +42,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   }
 
   await gotoSetup(creator, url);
-  for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill', 'Rick', 'Tom'].entries()) {
+  for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill', 'Rick', 'Tom', 'Sam', 'Alex'].entries()) {
     await click(creator, 'Add golfer');
     await creator.getByLabel('Name', { exact: true }).fill(name);
     await creator.getByLabel('Handicap Index', { exact: true }).fill(i === 0 ? '+2.1' : String(8.4 + i));
@@ -58,7 +58,9 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.locator('[data-edit-form]').waitFor({ state: 'hidden' });
   await click(creator, 'Match options');
   await click(creator, 'Set up Quota');
-  assert.equal(await creator.locator('[data-select]:checked').count(), 8);
+  assert.equal(await creator.locator('[data-select]:checked').count(), 10);
+  await creator.getByRole('checkbox', { name: 'Sam', exact: true }).uncheck();
+  await creator.getByRole('checkbox', { name: 'Alex', exact: true }).uncheck();
   await click(creator, 'Review selected golfers');
   await creator.getByRole('columnheader', { name: 'Strokes off low', exact: true }).waitFor();
   const paulReview = creator.getByRole('row', { name: /Paul.*Blue/ });
@@ -87,14 +89,37 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   assert.match(link.hash, /^#quota-roster=[a-f\d]{48}$/);
   const rosterToken = link.hash.slice('#quota-roster='.length);
   assert.equal(await creator.locator('[data-select]:checked').count(), 8);
+
+  // The Ball selector is available before groups are built, even with Individual Quota.
+  await creator.getByRole('checkbox', { name: 'Sam', exact: true }).check();
+  await creator.getByRole('checkbox', { name: 'Alex', exact: true }).check();
+  await creator.getByLabel('Competition').selectOption('individual');
   await click(creator, 'Review selected golfers');
   await click(creator, 'Confirm golfers');
+  const ballSelect = creator.getByLabel('Additional Ball match');
+  await ballSelect.selectOption('one_two_plus_three');
+  assert.equal(await creator.locator('.quota-groups article').count(), 0);
+  await click(creator, 'Assign scoring groups');
+  assert.deepEqual(await creator.locator('.quota-groups article p').evaluateAll(rows =>
+    rows.map(row => row.querySelectorAll('br').length + 1)), [5, 5]);
+  await click(creator, 'Edit golfers');
+
+  await creator.getByLabel('Competition').selectOption('both');
+  await creator.getByRole('checkbox', { name: 'Sam', exact: true }).uncheck();
+  await creator.getByRole('checkbox', { name: 'Alex', exact: true }).uncheck();
+  await click(creator, 'Review selected golfers');
+  await click(creator, 'Confirm golfers');
+  assert.equal(await ballSelect.inputValue(), '');
+  assert.equal(await ballSelect.locator('option[value="one_two_plus_three"]').evaluate(option => option.disabled), true);
   await creator.getByRole('checkbox', { name: 'Handicap Skins' }).check();
   await creator.getByLabel('Tied holes').selectOption('carry');
   await creator.getByRole('columnheader', { name: 'Skins strokes', exact: true }).waitFor();
-  await click(creator, 'Build teams');
-  await creator.getByRole('checkbox', { name: 'Handicap 1 / 2 Ball', exact: true }).check();
+  await ballSelect.selectOption('one_two');
+  assert.equal(await creator.locator('.quota-groups article').count(), 0);
+  assert.equal(await creator.getByLabel('Players per team', { exact: true }).inputValue(), '4');
   await creator.getByRole('textbox', { name: 'Ball bet amount per player' }).fill('2');
+  await click(creator, 'Build teams');
+  assert.equal(await ballSelect.inputValue(), 'one_two');
   assert.equal(await creator.locator('[data-ball-max-loss]').textContent(),
     '1 Ball $8.00 · 2 Ball $8.00 · Total $16.00');
   assert.equal(await creator.locator('.quota-groups article').count(), 2);

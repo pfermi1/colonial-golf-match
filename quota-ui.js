@@ -6,6 +6,7 @@ const QuotaUI = (() => {
   const rosterKeyName = 'colonialQuotaRosterKey';
   const pastGolfersKey = 'colonialQuotaPastGolfers';
   const rosterLinkPrefix = '#quota-roster=';
+  const ballTeamSizes = { one_two: 4, one_two_plus_three: 5 };
   const competitionNames = { individual: 'Individual Quota', team: 'Team Quota', both: 'Individual and Team Quota' };
   const money = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
   const esc = value => escapeHtml(String(value));
@@ -57,7 +58,7 @@ const QuotaUI = (() => {
   function openSetup(loadSavedRoster = true) {
     const newSetup = !setup;
     setup ??= { competition: 'both', golfers: rosterToken ? [] : readPastGolfers(), selected: new Set(), teamSize: 0,
-      teams: null, roster: null, seed: 0, bets: {}, skinsEnabled: false, skinsTies: 'none', ballEnabled: false, stage: 'roster' };
+      teams: null, roster: null, seed: 0, bets: {}, skinsEnabled: false, skinsTies: 'none', ballFormat: '', stage: 'roster' };
     renderSetup();
     showPanel(setupPanel);
     window.scrollTo(0, 0);
@@ -208,6 +209,7 @@ const QuotaUI = (() => {
         setupMessage('Select enough golfers to make at least two equal groups of 3, 4 or 5.');
         return;
       }
+      if (setup.ballFormat && !sizes.includes(ballTeamSizes[setup.ballFormat])) setup.ballFormat = '';
       if (!sizes.includes(setup.teamSize)) setup.teamSize = sizes[0] || 0;
       setSetupStage('teams');
     };
@@ -393,18 +395,31 @@ const QuotaUI = (() => {
     const individual = setup.competition === 'individual';
     const golfers = selectedGolfers();
     const groups = setup.teams;
-    const ballFormat = groups ? rules.ballFormat(groups) : null;
+    const sizes = rules.teamSizes(golfers.length);
     const optionText = groups ? groups.flatMap((team, i) => team.map((p, j) =>
       `<option value="${i},${j}">${esc(p.name)} · Group ${i + 1}</option>`)).join('') : '';
     return `
       <p class="help">${competitionNames[setup.competition]} · ${golfers.length} golfers</p>
-      ${individual ? '<p class="help">Golfers are assigned to scorekeeping groups of up to five. Each group claims one scorekeeper.</p>' :
-        `<label class="field"><span>Players per team</span><select aria-label="Players per team" data-quota-size>${rules.teamSizes(golfers.length).map(s =>
+      ${individual ? `<p class="help">Golfers are assigned to scorekeeping groups of ${setup.ballFormat ? ballTeamSizes[setup.ballFormat] : 'up to five'}. Each group claims one scorekeeper.</p>` :
+        `<label class="field"><span>Players per team</span><select aria-label="Players per team" data-quota-size>${sizes.map(s =>
           `<option ${s === setup.teamSize ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`}
       <section class="quota-box">
         <label><input type="checkbox" data-skins-enabled ${setup.skinsEnabled && golfers.length > 1 ? 'checked' : ''} ${golfers.length < 2 ? 'disabled' : ''}> Handicap Skins</label>
         <p class="help">${golfers.length > 1 ? 'Individual skins across all groups, using net scores.' : 'Handicap Skins needs at least two golfers.'}</p>
         ${setup.skinsEnabled && golfers.length > 1 ? skinsSetupMarkup(golfers) : ''}
+      </section>
+      <section class="quota-box">
+        <label class="field"><span>Additional Ball match</span>
+          <select data-ball-format aria-label="Additional Ball match">
+            <option value="">None</option>
+            ${Object.entries(ballTeamSizes).map(([format, size]) =>
+              `<option value="${format}" ${setup.ballFormat === format ? 'selected' : ''} ${sizes.includes(size) ? '' : 'disabled'}>${gameDisplayName(format)} · ${size} per team</option>`).join('')}
+          </select>
+        </label>
+        <p class="help">${sizes.some(size => size >= 4)
+          ? 'Uses full Course Handicap. Choosing a Ball match sets the team size.'
+          : 'Select enough golfers to make equal teams of four for 1 / 2 Ball or five for 1 / 2+3 Ball.'}</p>
+        ${setup.ballFormat ? ballStakeMarkup(setup.ballFormat, golfers.length / ballTeamSizes[setup.ballFormat]) : ''}
       </section>
       <div class="quota-actions">
         ${button(groups ? 'Regenerate groups' : individual ? 'Assign scoring groups' : 'Build teams', 'data-build-groups', true)}
@@ -420,11 +435,6 @@ const QuotaUI = (() => {
           <label class="field"><span>First golfer</span><select name="first" aria-label="First golfer">${optionText}</select></label>
           <label class="field"><span>Second golfer</span><select name="second" aria-label="Second golfer">${optionText}</select></label>
           <button type="submit" class="secondary">Swap golfers</button></div></form>` : ''}
-        <section class="quota-box">
-          <label><input type="checkbox" data-ball-enabled ${ballFormat && setup.ballEnabled ? 'checked' : ''} ${ballFormat ? '' : 'disabled'}> ${ballFormat ? `Handicap ${gameDisplayName(ballFormat)}` : 'Handicap Ball match'}</label>
-          <p class="help">${ballFormat ? 'Uses full Course Handicap and the same bet amount for both games on each nine.' : 'Requires at least two equal teams of four or five golfers.'}</p>
-          ${ballFormat && setup.ballEnabled ? ballStakeMarkup(ballFormat, groups.length) : ''}
-        </section>
         <h3>Optional bets</h3><p class="help">Each amount is per player.</p>
         <div class="quota-bets">${rules.betOptions(setup.competition).map(bet => `
           <div class="quota-bet"><label><input type="checkbox" data-bet="${bet.key}" ${setup.bets[bet.key]?.selected ? 'checked' : ''}> ${bet.label}</label>
@@ -476,13 +486,14 @@ const QuotaUI = (() => {
     const size = panel.querySelector('[data-quota-size]');
     if (size) size.onchange = () => {
       setup.teamSize = Number(size.value);
+      if (setup.ballFormat && ballTeamSizes[setup.ballFormat] !== setup.teamSize) setup.ballFormat = '';
       setup.teams = null;
       renderSetup();
     };
     panel.querySelector('[data-build-groups]').onclick = () => {
       const golfers = selectedGolfers();
       const seed = setup.seed++;
-      if (setup.competition === 'individual') {
+      if (setup.competition === 'individual' && !setup.ballFormat) {
         const groupCount = Math.ceil(golfers.length / 5);
         setup.teams = Array.from({ length: groupCount }, () => []);
         golfers.forEach((g, i) => setup.teams[(i + seed) % groupCount].push(g));
@@ -497,12 +508,15 @@ const QuotaUI = (() => {
     };
     const skinsTies = panel.querySelector('[data-skins-ties]');
     if (skinsTies) skinsTies.onchange = () => { setup.skinsTies = skinsTies.value; };
-    if (!setup.teams) return;
-    const ball = panel.querySelector('[data-ball-enabled]');
+    const ball = panel.querySelector('[data-ball-format]');
     ball.onchange = () => {
-      setup.ballEnabled = ball.checked;
+      setup.ballFormat = ball.value;
+      if (setup.ballFormat) {
+        setup.teamSize = ballTeamSizes[setup.ballFormat];
+        if (setup.teams && rules.ballFormat(setup.teams) !== setup.ballFormat) setup.teams = null;
+      }
       renderSetup();
-      setupPanel.querySelector('[data-ball-enabled]').focus();
+      setupPanel.querySelector('[data-ball-format]').focus();
     };
     const ballAmount = panel.querySelector('[data-ball-amount]');
     if (ballAmount) {
@@ -518,6 +532,7 @@ const QuotaUI = (() => {
       };
       updateBallLoss();
     }
+    if (!setup.teams) return;
     const swap = panel.querySelector('[data-swap-form]');
     if (swap) swap.onsubmit = event => {
       event.preventDefault();
@@ -549,11 +564,10 @@ const QuotaUI = (() => {
       if (selectedBets().some(bet => bet.cents === null)) throw new Error('Enter a dollar amount for every selected bet.');
       const config = { competition: setup.competition, teams: setup.teams, bets: selectedBets() };
       if (setup.skinsEnabled && setup.selected.size > 1) config.skins = { ties: setup.skinsTies };
-      const format = rules.ballFormat(setup.teams);
-      if (setup.ballEnabled && format) {
+      if (setup.ballFormat) {
         const cents = centsFromInput(ballAmount.value);
         if (cents === null) throw new Error('Enter a dollar amount for the Ball bet.');
-        config.ball = format;
+        config.ball = setup.ballFormat;
         config.ballBetCents = cents;
       }
       rules.configuration(config);
