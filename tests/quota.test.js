@@ -181,3 +181,26 @@ test('Handicap Skins awards the unique low net, with optional carryover and pend
   assert.throws(() => q.configuration({ competition: 'individual', teams: [golfers(1)], bets: [], skins: { ties: 'carry' } }), /two golfers/);
   assert.throws(() => q.configuration({ competition: 'individual', teams, bets: [], skins: { ties: 'invalid' } }), /tied holes/);
 });
+
+test('Companion Ball permits the right formats and uses the full Course Handicap', () => {
+  for (const [size, ball] of [[4, 'one_two'], [5, 'one_two_plus_three']]) {
+    const teams = [golfers(size), golfers(size)];
+    assert.equal(q.ballFormat(teams), ball);
+    const input = { competition: 'both', teams, bets: [], ball };
+    assert.equal(q.configuration(input).ball, ball);
+    assert.equal(q.configuration(input).ballBetCents, 1000);
+    assert.equal(q.configuration({ ...input, ballBetCents: 200 }).ballBetCents, 200);
+    for (const invalid of [0, -2, 2.5, '200', q.maxBetCents + 1]) {
+      assert.throws(() => q.configuration({ ...input, ballBetCents: invalid }), /Ball bet/);
+    }
+  }
+  const teams = [golfers(3), golfers(3)];
+  assert.throws(() => q.configuration({ competition: 'both', teams, bets: [], ball: 'one_two' }), /equal teams/);
+  assert.throws(() => q.configuration({ competition: 'individual', teams: [golfers(4), golfers(5)], bets: [], ball: 'one_two' }), /equal teams/);
+  const indexes = [1, 2, 17, 18, 8, 12];
+  const gross = [4, 4, 4, 4, null, 10];
+  assert.deepEqual(q.ballNetScores(gross, 5, indexes), [3, 3, 4, 4, '', 10]);
+  assert.deepEqual(q.ballNetScores(gross, 20, indexes), [2, 2, 3, 3, '', 9]);
+  assert.deepEqual(q.ballNetScores(gross, -2, indexes), [4, 4, 5, 5, '', 10]);
+  assert.deepEqual(q.ballNetScores([1, 1, 1], 20, [1, 2, 18]), [-1, -1, 0]);
+});

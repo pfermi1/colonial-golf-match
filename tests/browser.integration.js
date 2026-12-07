@@ -42,7 +42,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   }
 
   await gotoSetup(creator, url);
-  for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill'].entries()) {
+  for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill', 'Rick', 'Tom'].entries()) {
     await click(creator, 'Add golfer');
     await creator.getByLabel('Name', { exact: true }).fill(name);
     await creator.getByLabel('Handicap Index', { exact: true }).fill(i === 0 ? '+2.1' : String(8.4 + i));
@@ -58,11 +58,20 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.locator('[data-edit-form]').waitFor({ state: 'hidden' });
   await click(creator, 'Match options');
   await click(creator, 'Set up Quota');
-  assert.equal(await creator.locator('[data-select]:checked').count(), 6);
+  assert.equal(await creator.locator('[data-select]:checked').count(), 8);
   await click(creator, 'Review selected golfers');
-  await creator.getByRole('row', { name: /Steve.*Silver.*28/ }).waitFor();
+  await creator.getByRole('columnheader', { name: 'Strokes off low', exact: true }).waitFor();
+  const paulReview = creator.getByRole('row', { name: /Paul.*Blue/ });
+  const steveReview = creator.getByRole('row', { name: /Steve.*Silver/ });
+  assert.deepEqual(await paulReview.getByRole('cell').allTextContents(), ['+2.1', 'Blue', '+1', '0', '37']);
+  assert.deepEqual(await steveReview.getByRole('cell').allTextContents(), ['8.4', 'Silver', '8', '9', '28']);
   await click(creator, 'Edit golfers');
-  assert.equal(await creator.locator('[data-select]:checked').count(), 6);
+  await creator.getByRole('checkbox', { name: 'Paul', exact: true }).uncheck();
+  await click(creator, 'Review selected golfers');
+  assert.deepEqual(await steveReview.getByRole('cell').allTextContents(), ['8.4', 'Silver', '8', '0', '28']);
+  await click(creator, 'Edit golfers');
+  await creator.getByRole('checkbox', { name: 'Paul', exact: true }).check();
+  assert.equal(await creator.locator('[data-select]:checked').count(), 8);
   await creator.getByText('Use a saved group roster').click();
   await click(creator, 'Create saved roster');
   await creator.evaluate(() => {
@@ -77,13 +86,17 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   assert.equal(link.search, '');
   assert.match(link.hash, /^#quota-roster=[a-f\d]{48}$/);
   const rosterToken = link.hash.slice('#quota-roster='.length);
-  assert.equal(await creator.locator('[data-select]:checked').count(), 6);
+  assert.equal(await creator.locator('[data-select]:checked').count(), 8);
   await click(creator, 'Review selected golfers');
   await click(creator, 'Confirm golfers');
   await creator.getByRole('checkbox', { name: 'Handicap Skins' }).check();
   await creator.getByLabel('Tied holes').selectOption('carry');
   await creator.getByRole('columnheader', { name: 'Skins strokes', exact: true }).waitFor();
   await click(creator, 'Build teams');
+  await creator.getByRole('checkbox', { name: 'Handicap 1 / 2 Ball', exact: true }).check();
+  await creator.getByRole('textbox', { name: 'Ball bet amount per player' }).fill('2');
+  assert.equal(await creator.locator('[data-ball-max-loss]').textContent(),
+    '1 Ball $8.00 · 2 Ball $8.00 · Total $16.00');
   assert.equal(await creator.locator('.quota-groups article').count(), 2);
   const initialGroups = await creator.locator('.quota-groups').innerText();
   assert.match(initialGroups, /Steve · HCP 8 · Quota 28/);
@@ -101,7 +114,10 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   const code = await creator.locator('#sharedMatchCode').textContent();
   assert.match(code, /^\d{4}$/);
   await creator.getByRole('heading', { name: 'Handicap Skins', exact: true }).waitFor();
-  assert.equal((await backend.api({ action: 'state', code })).payload.match.quota.skins.ties, 'carry');
+  const createdQuota = (await backend.api({ action: 'state', code })).payload.match.quota;
+  assert.equal(createdQuota.skins.ties, 'carry');
+  assert.equal(createdQuota.ball, 'one_two');
+  assert.equal(createdQuota.ballBetCents, 200);
   assert.ok((await creator.locator('#sharedTeams').innerText()).includes('Paul'));
 
   async function join(page) {
@@ -127,6 +143,8 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await aEditor.getByLabel('Gross score (10–999)').fill('12');
   await aEditor.getByRole('button', { name: 'Set score' }).click();
   await a.getByText('12 strokes · 0 pts').waitFor();
+  const fullStrokes = quota.strokesOnHole(createdQuota.teams[0][0].courseHandicap, createdQuota.course.strokeIndexes[0]);
+  await aEditor.getByText(`Ball strokes: ${fullStrokes} · Net: ${12 - fullStrokes}`, { exact: true }).waitFor();
   await aEditor.locator('[data-gross="4"]').click();
   await a.getByText('4 strokes · 4 pts').waitFor();
   await aEditor.locator('[data-clear-score]').click();
@@ -171,7 +189,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   for (const [i, session] of [aSession, bSession].entries()) {
     const state = (await backend.api({ action: 'state', code, captains: session.captains })).payload;
     const team = state.teams[i];
-    const scores = team.playerNames.map((_, j) => quota.course.pars.map((par, h) => i === 0 && j === 0 && h === 0 ? 3 : par));
+    const scores = team.playerNames.map(() => quota.course.pars.map(par => i === 0 ? par : par + 5));
     const result = await backend.api({ action: 'update', code, teamId: team.id, slotNumber: i + 1,
       captainToken: session.captains[team.id], scores, currentHole: 17, revision: team.updatedAt });
     assert.equal(result.status, 200, JSON.stringify(result.payload));
@@ -195,6 +213,11 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.getByRole('heading', { name: 'Individual leaderboard' }).waitFor();
   await creator.getByRole('heading', { name: 'Bet results and settlement' }).waitFor();
   await creator.getByRole('heading', { name: 'Team Overall 18 holes', exact: true }).waitFor();
+  const ballSummary = creator.locator('#completedMatchResults section').filter({
+    has: creator.getByRole('heading', { name: 'Handicap 1 / 2 Ball', exact: true })
+  });
+  await ballSummary.getByRole('row', { name: /2 Ball Back 9/ }).waitFor();
+  await ballSummary.getByText(/owes Team .*? \$16\.00 per man/).waitFor();
   await creator.getByRole('heading', { name: 'Handicap Skins', exact: true }).waitFor();
   await creator.locator('#completedMatchResults').getByText('Hole-by-hole skins', { exact: true }).click();
   await creator.getByRole('columnheader', { name: 'Stroke index', exact: true }).waitFor();

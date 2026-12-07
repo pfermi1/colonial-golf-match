@@ -57,7 +57,7 @@ const QuotaUI = (() => {
   function openSetup(loadSavedRoster = true) {
     const newSetup = !setup;
     setup ??= { competition: 'both', golfers: rosterToken ? [] : readPastGolfers(), selected: new Set(), teamSize: 0,
-      teams: null, roster: null, seed: 0, bets: {}, skinsEnabled: false, skinsTies: 'none', stage: 'roster' };
+      teams: null, roster: null, seed: 0, bets: {}, skinsEnabled: false, skinsTies: 'none', ballEnabled: false, stage: 'roster' };
     renderSetup();
     showPanel(setupPanel);
     window.scrollTo(0, 0);
@@ -192,9 +192,12 @@ const QuotaUI = (() => {
 
   function reviewMarkup() {
     const golfers = selectedGolfers();
+    const adjusted = rules.skinsHandicaps(golfers);
     return `
       <p class="help">${competitionNames[setup.competition]} · ${golfers.length} golfers</p>
-      ${table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Quota'], golfers.map(g => [esc(g.name), rules.formatIndex(g.index), esc(g.tee), courseHandicapText(g.courseHandicap), g.quota]))}
+      ${table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Strokes off low', 'Quota'], golfers.map(g => [
+        esc(g.name), rules.formatIndex(g.index), esc(g.tee), courseHandicapText(g.courseHandicap), adjusted[g.id], g.quota
+      ]))}
       ${button('Edit golfers', 'data-edit-roster')}`;
   }
 
@@ -390,6 +393,7 @@ const QuotaUI = (() => {
     const individual = setup.competition === 'individual';
     const golfers = selectedGolfers();
     const groups = setup.teams;
+    const ballFormat = groups ? rules.ballFormat(groups) : null;
     const optionText = groups ? groups.flatMap((team, i) => team.map((p, j) =>
       `<option value="${i},${j}">${esc(p.name)} · Group ${i + 1}</option>`)).join('') : '';
     return `
@@ -416,12 +420,17 @@ const QuotaUI = (() => {
           <label class="field"><span>First golfer</span><select name="first" aria-label="First golfer">${optionText}</select></label>
           <label class="field"><span>Second golfer</span><select name="second" aria-label="Second golfer">${optionText}</select></label>
           <button type="submit" class="secondary">Swap golfers</button></div></form>` : ''}
+        <section class="quota-box">
+          <label><input type="checkbox" data-ball-enabled ${ballFormat && setup.ballEnabled ? 'checked' : ''} ${ballFormat ? '' : 'disabled'}> ${ballFormat ? `Handicap ${gameDisplayName(ballFormat)}` : 'Handicap Ball match'}</label>
+          <p class="help">${ballFormat ? 'Uses full Course Handicap and the same bet amount for both games on each nine.' : 'Requires at least two equal teams of four or five golfers.'}</p>
+          ${ballFormat && setup.ballEnabled ? ballStakeMarkup(ballFormat, groups.length) : ''}
+        </section>
         <h3>Optional bets</h3><p class="help">Each amount is per player.</p>
         <div class="quota-bets">${rules.betOptions(setup.competition).map(bet => `
           <div class="quota-bet"><label><input type="checkbox" data-bet="${bet.key}" ${setup.bets[bet.key]?.selected ? 'checked' : ''}> ${bet.label}</label>
           <label class="quota-amount"><span aria-hidden="true">$</span><input aria-label="${bet.label} amount per player" type="text" inputmode="decimal" maxlength="8" data-amount="${bet.key}" value="${esc(setup.bets[bet.key]?.amount || '')}" ${setup.bets[bet.key]?.selected ? '' : 'disabled'}></label></div>`).join('')}
         </div>
-        <p><strong>Maximum possible loss per player <span data-max-loss></span></strong></p>
+        <p><strong>Maximum possible Quota loss per player <span data-max-loss></span></strong></p>
         ${button('Create match code', 'data-quota-create', true)}` : ''}`;
   }
 
@@ -436,6 +445,18 @@ const QuotaUI = (() => {
       </label>
       ${table(['Golfer', 'Course HCP', 'Skins strokes'], golfers.map(golfer =>
         [esc(golfer.name), courseHandicapText(golfer.courseHandicap), handicaps[golfer.id]]))}`;
+  }
+
+  function ballStakeMarkup(format, teamCount) {
+    const amount = setup.ballBetAmount ?? (rules.defaultBallBetCents(teamCount) / 100).toFixed(2);
+    return `
+      <label class="field"><span>Ball bet amount per player</span>
+        <span class="quota-amount"><span aria-hidden="true">$</span>
+          <input data-ball-amount aria-label="Ball bet amount per player" type="text" inputmode="decimal" maxlength="8" value="${esc(amount)}">
+        </span>
+      </label>
+      <p class="help">Maximum Ball loss per player against each opponent, including presses</p>
+      <p data-ball-max-loss aria-live="polite" data-second-label="${secondGameLabel(format)}"></p>`;
   }
 
   function centsFromInput(value) {
@@ -477,6 +498,26 @@ const QuotaUI = (() => {
     const skinsTies = panel.querySelector('[data-skins-ties]');
     if (skinsTies) skinsTies.onchange = () => { setup.skinsTies = skinsTies.value; };
     if (!setup.teams) return;
+    const ball = panel.querySelector('[data-ball-enabled]');
+    ball.onchange = () => {
+      setup.ballEnabled = ball.checked;
+      renderSetup();
+      setupPanel.querySelector('[data-ball-enabled]').focus();
+    };
+    const ballAmount = panel.querySelector('[data-ball-amount]');
+    if (ballAmount) {
+      const maxBallLoss = panel.querySelector('[data-ball-max-loss]');
+      const updateBallLoss = () => {
+        const cents = centsFromInput(ballAmount.value);
+        maxBallLoss.textContent = cents === null ? '—' :
+          `1 Ball ${money(cents * 4)} · ${maxBallLoss.dataset.secondLabel} ${money(cents * 4)} · Total ${money(cents * 8)}`;
+      };
+      ballAmount.oninput = () => {
+        setup.ballBetAmount = ballAmount.value;
+        updateBallLoss();
+      };
+      updateBallLoss();
+    }
     const swap = panel.querySelector('[data-swap-form]');
     if (swap) swap.onsubmit = event => {
       event.preventDefault();
@@ -508,6 +549,13 @@ const QuotaUI = (() => {
       if (selectedBets().some(bet => bet.cents === null)) throw new Error('Enter a dollar amount for every selected bet.');
       const config = { competition: setup.competition, teams: setup.teams, bets: selectedBets() };
       if (setup.skinsEnabled && setup.selected.size > 1) config.skins = { ties: setup.skinsTies };
+      const format = rules.ballFormat(setup.teams);
+      if (setup.ballEnabled && format) {
+        const cents = centsFromInput(ballAmount.value);
+        if (cents === null) throw new Error('Enter a dollar amount for the Ball bet.');
+        config.ball = format;
+        config.ballBetCents = cents;
+      }
       rules.configuration(config);
       const state = await sharedApi({ action: 'create', gameType: 'quota', quota: config });
       const golfersSaved = Boolean(setup.roster) || rememberPastGolfers(state.match.quota.teams.flat());
@@ -621,6 +669,7 @@ const QuotaUI = (() => {
           }))}
         </section>`;
       }).join('') + (config.skins ? skinsStandingsMarkup(config, data.individual, complete, skinsHolesOpen) : '')
+        + (config.ball ? ballStandingsMarkup(config, state.teams, complete) : '')
         + (complete ? settlementMarkup(config, data) : '');
       container.querySelectorAll('[data-quota-sort]').forEach(control => {
         control.onchange = () => {
@@ -632,6 +681,47 @@ const QuotaUI = (() => {
       });
     };
     render();
+  }
+
+  function ballStandingsMarkup(config, scoreTeams, complete) {
+    const format = config.ball;
+    const indexes = config.course.strokeIndexes;
+    const cards = config.teams.map((group, index) => {
+      const team = scoreTeams.find(candidate => candidate.slotNumber === index + 1);
+      const players = group.map((golfer, playerIndex) => ({
+        scores: rules.ballNetScores(team?.scores?.[playerIndex], golfer.courseHandicap, indexes)
+      }));
+      return { name: group[0].name, ...calculatePartialBallScores(players, format) };
+    });
+    const stakes = config.ballBetCents ?? rules.defaultBallBetCents(cards.length);
+    const matches = [];
+    for (const [index, a] of cards.entries()) {
+      for (const b of cards.slice(index + 1)) {
+        const rows = [];
+        let net = 0;
+        for (const segment of ['front', 'back']) {
+          for (const [key, label] of [['oneBall', '1 Ball'], ['secondGame', secondGameLabel(format)]]) {
+            const deltas = [];
+            for (const hole of rules.segments[segment].holes) {
+              if (a[key][hole] === null || b[key][hole] === null) break;
+              deltas.push(Math.sign(b[key][hole] - a[key][hole]));
+            }
+            const result = calculateNineMatch(deltas, a.name, b.name);
+            const done = deltas.length === 9;
+            if (done) net += result.winner === 'A' ? result.bets : result.winner === 'B' ? -result.bets : 0;
+            rows.push([`${label} ${rules.segments[segment].label}`, deltas.length ? result.finalDisplay : '—',
+              done ? esc(result.summary) : `${deltas.length}/9 holes`]);
+          }
+        }
+        const settlement = net === 0 ? 'No money owed' :
+          `Team ${esc(net > 0 ? b.name : a.name)} owes Team ${esc(net > 0 ? a.name : b.name)} ${money(Math.abs(net) * stakes)} per man`;
+        matches.push(`<article class="quota-box"><h4>Team ${esc(a.name)} vs Team ${esc(b.name)}</h4>
+          ${table(['Ball match', 'Bet score', 'Result'], rows)}
+          ${complete ? `<p><strong>${settlement}</strong></p>` : ''}</article>`);
+      }
+    }
+    return `<section class="quota-section"><h3>Handicap ${gameDisplayName(format)}</h3>
+      <p class="help">Full Course Handicap · ${money(stakes)} per bet, per player</p>${matches.join('')}</section>`;
   }
 
   function skinsStandingsMarkup(config, players, complete, holesOpen) {
@@ -793,11 +883,14 @@ const QuotaUI = (() => {
         <div class="live-entry-players">${draft.team.playerNames.map((name, index) => {
           const current = draft.scores[index][draft.hole];
           const player = config.teams[draft.team.slotNumber - 1][index];
-          const skinsStrokes = skinsHandicaps ? rules.strokesOnHole(skinsHandicaps[player.id], config.course.strokeIndexes[draft.hole]) : 0;
+          const strokeIndex = config.course.strokeIndexes?.[draft.hole];
+          const skinsStrokes = skinsHandicaps ? rules.strokesOnHole(skinsHandicaps[player.id], strokeIndex) : 0;
+          const ballStrokes = config.ball ? rules.strokesOnHole(player.courseHandicap, strokeIndex) : 0;
           return `<article class="quota-player" data-quota-player="${index}">
             <div class="quota-player-head"><strong>${esc(name)}</strong>
               <span>${current === null ? '— pts' : `${current} strokes · ${holePoints[index]} pts`}</span></div>
-            ${skinsHandicaps ? `<small class="help">Skins strokes: ${skinsStrokes} · Net: ${current === null ? '—' : current - skinsStrokes}</small>` : ''}
+            ${skinsHandicaps ? `<div class="help"><small>Skins strokes: ${skinsStrokes} · Net: ${current === null ? '—' : current - skinsStrokes}</small></div>` : ''}
+            ${config.ball ? `<div class="help"><small>Ball strokes: ${ballStrokes} · Net: ${current === null ? '—' : current - ballStrokes}</small></div>` : ''}
             <div class="quota-score-buttons">${Array.from({ length: 9 }, (_, i) => i + 1).map(gross =>
               button(gross, `data-gross="${gross}" aria-label="${esc(name)} score ${gross}" aria-pressed="${current === gross}"`, current === gross)).join('')}
               ${button('10+', 'data-more-score aria-label="Enter 10 or more strokes"', (current ?? 0) >= 10)}

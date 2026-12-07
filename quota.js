@@ -152,8 +152,18 @@
     })));
   }
 
+  function ballFormat(teams) {
+    const count = teams[0]?.length;
+    if (teams.length < 2 || ![4, 5].includes(count) || teams.some(team => team.length !== count)) return null;
+    return count === 4 ? 'one_two' : 'one_two_plus_three';
+  }
+
+  function defaultBallBetCents(teamCount) {
+    return teamCount === 2 ? 1000 : 500;
+  }
+
   function configuration(input) {
-    const { competition, teams, bets, skins } = input ?? {};
+    const { competition, teams, bets, skins, ball, ballBetCents } = input ?? {};
     if (!Object.hasOwn(competitions, competition) || !Array.isArray(teams) || !teams.length ||
         teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5)) {
       throw new Error('Choose a competition and assign every golfer to a scoring group.');
@@ -180,7 +190,17 @@
     if (skins != null && (players.length < 2 || !['none', 'carry'].includes(skins.ties))) {
       throw new Error('Handicap Skins needs at least two golfers and a rule for tied holes.');
     }
-    return { competition, course, teams: normalized, bets: selected, ...(skins ? { skins: { ties: skins.ties } } : {}) };
+    const format = ballFormat(normalized);
+    if (ball != null && (!format || ball !== format)) {
+      throw new Error('Handicap Ball needs equal teams of four for 1 / 2 Ball or five for 1 / 2+3 Ball.');
+    }
+    if (ballBetCents !== undefined &&
+        (!ball || !Number.isInteger(ballBetCents) || ballBetCents < 1 || ballBetCents > maxBetCents)) {
+      throw new Error('Enter a valid dollar amount per Ball bet.');
+    }
+    return { competition, course, teams: normalized, bets: selected,
+      ...(skins ? { skins: { ties: skins.ties } } : {}),
+      ...(ball ? { ball, ballBetCents: ballBetCents ?? defaultBallBetCents(normalized.length) } : {}) };
   }
 
   function scorePoints(gross, par) {
@@ -213,7 +233,16 @@
   }
 
   function strokesOnHole(handicap, strokeIndex) {
+    if (handicap < 0) return -Math.floor((-handicap + strokeIndex - 1) / 18) || 0;
     return Math.floor((handicap + 18 - strokeIndex) / 18);
+  }
+
+  function ballNetScores(grossScores, courseHandicap, strokeIndexes) {
+    // Keep blanks distinct from zero and negative net scores.
+    return strokeIndexes.map((strokeIndex, hole) => {
+      const gross = grossScores?.[hole];
+      return Number.isSafeInteger(gross) && gross > 0 ? gross - strokesOnHole(courseHandicap, strokeIndex) : '';
+    });
   }
 
   function skinsResults(settings, strokeIndexes, players) {
@@ -294,5 +323,5 @@
 
   return { course, segments, maxPlayers, maxBetCents, competitions, golfer, formatIndex, teamSizes,
     totalHandicap, balance, betOptions, configuration, scorePoints, results, segmentResult, leaderboard, settlement,
-    skinsHandicaps, strokesOnHole, skinsResults };
+    skinsHandicaps, strokesOnHole, skinsResults, ballFormat, ballNetScores, defaultBallBetCents };
 });

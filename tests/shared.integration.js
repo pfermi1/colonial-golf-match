@@ -73,6 +73,18 @@ test('Real PostgreSQL migration and production function lifecycle', async t => {
       await api({ action: 'cancel', code: state.match.code, ownerToken: state.ownerToken });
     }
     await api(setupQuota([4, 3], 'team'), 400);
+    const fiveBall = setupQuota([5, 5], 'both');
+    fiveBall.quota.ball = 'one_two_plus_three';
+    fiveBall.quota.ballBetCents = 200;
+    const ballMatch = await api(fiveBall);
+    const savedBall = (await api({ action: 'state', code: ballMatch.match.code })).match.quota;
+    assert.equal(savedBall.ball, 'one_two_plus_three');
+    assert.equal(savedBall.ballBetCents, 200);
+    fiveBall.quota.ballBetCents = 0;
+    await api(fiveBall, 400);
+    fiveBall.quota.ballBetCents = 200;
+    fiveBall.quota.ball = 'one_two';
+    await api(fiveBall, 400);
   });
 
   await t.test('Claims, cross-team authorization, revision locking, completion and owner removal', async () => {
