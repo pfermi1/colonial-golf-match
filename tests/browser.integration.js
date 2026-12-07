@@ -1,0 +1,237 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { chromium, webkit, devices } = require('playwright');
+const { startBackend } = require('./local-backend');
+const quota = require('../quota');
+
+const engine = process.env.QUOTA_BROWSER === 'webkit' ? webkit : chromium;
+const executablePath = process.env.QUOTA_BROWSER_PATH;
+
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const gotoSetup = async (page, url) => {
+  await page.goto(url);
+  await click(page, 'Start a Match');
+  await page.selectOption('#sharedGameType', 'quota');
+  await click(page, 'Set up Quota');
+};
+
+test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 120000 }, async t => {
+  const backend = await startBackend();
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await backend.close();
+  });
+  const url = await backend.listen();
+  browser = await engine.launch(executablePath ? { executablePath } : {});
+  const owner = await browser.newContext({ viewport: { width: 1180, height: 900 } });
+  const contextOptions = { ...devices['iPhone 13'], defaultBrowserType: undefined };
+  const phoneA = await browser.newContext(contextOptions);
+  const phoneB = await browser.newContext(contextOptions);
+  const outsider = await browser.newContext(contextOptions);
+  const creator = await owner.newPage();
+  const a = await phoneA.newPage();
+  const b = await phoneB.newPage();
+  const guest = await outsider.newPage();
+  const errors = [];
+  for (const page of [creator, a, b, guest]) {
+    page.setDefaultTimeout(6500);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('dialog', dialog => dialog.accept());
+  }
+
+  await gotoSetup(creator, url);
+  await creator.getByText('Use a saved group roster').click();
+  await click(creator, 'Create saved roster');
+  const codeKey = creator.locator('[data-roster-key]');
+  await codeKey.waitFor();
+  const rosterToken = await codeKey.inputValue();
+  assert.match(rosterToken, /^[a-f\d]{48}$/);
+  for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill'].entries()) {
+    await click(creator, 'Add golfer');
+    await creator.getByLabel('Name', { exact: true }).fill(name);
+    await creator.getByLabel('Handicap Index', { exact: true }).fill(i === 0 ? '+2.1' : String(8.4 + i));
+    await creator.getByLabel('Tee', { exact: true }).selectOption(i === 0 ? 'Blue' : 'Silver');
+    await click(creator, 'Save golfer');
+    await creator.getByRole('button', { name: `Edit ${name}`, exact: true }).waitFor();
+  }
+  await click(creator, 'Edit Steve');
+  await creator.getByLabel('Handicap Index', { exact: true }).fill('8.4');
+  await creator.getByLabel('Tee', { exact: true }).selectOption('Silver');
+  assert.match(await creator.locator('[data-golfer-preview]').textContent(), /Course handicap 8 · Quota 28/);
+  await click(creator, 'Save golfer');
+  await creator.locator('[data-edit-form]').waitFor({ state: 'hidden' });
+  await click(creator, 'Review selected golfers');
+  await click(creator, 'Build teams');
+  assert.equal(await creator.locator('.quota-groups article').count(), 2);
+  const initialGroups = await creator.locator('.quota-groups').innerText();
+  await creator.getByLabel('First golfer', { exact: true }).selectOption('0,0');
+  await creator.getByLabel('Second golfer', { exact: true }).selectOption('1,0');
+  await click(creator, 'Swap golfers');
+  assert.notEqual(await creator.locator('.quota-groups').innerText(), initialGroups);
+  for (const [label, amount] of [['Team Front 9', '5'], ['Team Back 9', '5'], ['Team Overall 18', '10'], ['Individual Overall 18', '10']]) {
+    await creator.getByLabel(label, { exact: true }).check();
+    await creator.getByRole('textbox', { name: `${label} amount per player`, exact: true }).fill(amount);
+  }
+  assert.equal(await creator.locator('[data-max-loss]').textContent(), '$30.00');
+  await click(creator, 'Create match code');
+  await creator.locator('#sharedMatchPanel').waitFor();
+  const code = await creator.locator('#sharedMatchCode').textContent();
+  assert.match(code, /^\d{4}$/);
+  assert.ok((await creator.locator('#sharedTeams').innerText()).includes('Paul'));
+
+  async function join(page) {
+    await page.goto(url);
+    await click(page, 'Join a Match');
+    await page.getByLabel('4-digit match code').fill(code);
+    await click(page, 'Open match');
+  }
+  await join(a);
+  await a.locator('[data-claim="1"]').click();
+  await a.locator('#quotaEntryPanel').waitFor();
+  await join(b);
+  await b.locator('[data-claim="2"]').click();
+  await b.locator('#quotaEntryPanel').waitFor();
+  await join(guest);
+  await guest.getByText(`All teams have been claimed for Match ${code}.`).waitFor();
+  await click(b, 'Save & exit');
+  await b.locator('#sharedMatchPanel').waitFor();
+  assert.equal(await b.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
+  const teamAText = await a.locator('#quotaEntryPanel h2').textContent();
+  const aEditor = a.locator('[data-quota-player="0"]');
+  await aEditor.locator('[data-more-score]').click();
+  await aEditor.getByLabel('Gross score (10–999)').fill('12');
+  await aEditor.getByRole('button', { name: 'Set score' }).click();
+  await a.getByText('12 strokes · 0 pts').waitFor();
+  await aEditor.locator('[data-gross="4"]').click();
+  await a.getByText('4 strokes · 4 pts').waitFor();
+  await aEditor.locator('[data-clear-score]').click();
+  await aEditor.getByText('— pts').waitFor();
+  await aEditor.locator('[data-gross="5"]').click();
+  await a.getByText('Scores saved', { exact: true }).waitFor();
+
+  const aSession = await a.evaluate(() => JSON.parse(localStorage.getItem('colonialSharedMatchV72')));
+  const bSession = await b.evaluate(() => JSON.parse(localStorage.getItem('colonialSharedMatchV72')));
+  const persisted = await backend.api({ action: 'state', code, captains: bSession.captains });
+  assert.equal(persisted.payload.teams[0].scores[0][0], 5);
+  await click(a, 'Save & exit');
+  await a.locator('#sharedMatchPanel').waitFor();
+  await click(a, 'Home');
+  await a.getByRole('button', { name: new RegExp(`Resume Match Quota .*Match ${code}`, 'i') }).waitFor();
+  await a.reload();
+  await a.getByRole('button', { name: new RegExp(`Resume Match Quota .*Match ${code}`, 'i') }).click();
+  await a.locator('[data-score="1"]').click();
+  await a.locator('#quotaEntryPanel h2').getByText(teamAText, { exact: true }).waitFor();
+  await aEditor.getByText('5 strokes · 2 pts').waitFor();
+  await a.route('**/.netlify/functions/shared-match', async route => {
+    if (route.request().postDataJSON().action === 'update') await route.abort();
+    else await route.continue();
+  });
+  await aEditor.locator('[data-gross="6"]').click();
+  await a.getByText(/Draft kept on this device/).waitFor();
+  assert.ok(await a.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('colonialQuotaDraft:'))));
+  await a.unroute('**/.netlify/functions/shared-match');
+  await aEditor.locator('[data-gross="5"]').click();
+  await a.getByText('Scores saved', { exact: true }).waitFor();
+  const overflow = await a.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  assert.equal(overflow, false);
+  await click(a, 'Review scorecard');
+  assert.ok(await a.getByRole('button', { name: 'Confirm and lock scores' }).isDisabled());
+  await click(a, 'Edit scores');
+  await a.getByLabel('Jump to hole').selectOption({ value: '17' });
+  assert.equal(await a.locator('#quotaEntryPanel .live-hole-nav strong').textContent(), 'Hole 18 · Par 5');
+  await click(a, 'Save & exit');
+  await a.locator('#sharedMatchPanel [data-score="1"]').waitFor();
+
+  // Fill the remaining cells through the same scoring API for fast full-round review.
+  for (const [i, session] of [aSession, bSession].entries()) {
+    const state = (await backend.api({ action: 'state', code, captains: session.captains })).payload;
+    const team = state.teams[i];
+    const scores = team.playerNames.map((_, j) => quota.course.pars.map((par, h) => i === 0 && j === 0 && h === 0 ? 3 : par));
+    const result = await backend.api({ action: 'update', code, teamId: team.id, slotNumber: i + 1,
+      captainToken: session.captains[team.id], scores, currentHole: 17, revision: team.updatedAt });
+    assert.equal(result.status, 200, JSON.stringify(result.payload));
+  }
+  for (const [i, page] of [a, b].entries()) {
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/shared-match') && response.request().postDataJSON().action === 'state'),
+      click(page, 'Refresh now')
+    ]);
+    await page.locator('[data-score="' + (i + 1) + '"]').click();
+    await click(page, 'Review scorecard');
+    await page.getByLabel('Second player verified the gross scores and Quota points.').check();
+    await click(page, 'Confirm and lock scores');
+    await page.locator(i ? '#completedMatchPanel' : '#sharedMatchPanel').waitFor();
+  }
+
+  assert.equal(await b.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
+  await click(creator, 'Refresh now');
+  await creator.getByRole('heading', { name: `Completed Match ${code}` }).waitFor();
+  await creator.getByRole('heading', { name: 'Team leaderboard' }).waitFor();
+  await creator.getByRole('heading', { name: 'Individual leaderboard' }).waitFor();
+  await creator.getByRole('heading', { name: 'Bet results and settlement' }).waitFor();
+  await creator.locator('#completedMatchPanel [data-card="1"]').click();
+  await creator.locator('#quotaCardPanel').getByRole('columnheader', { name: 'Front 9', exact: true }).first().waitFor();
+  await click(creator, 'Back');
+  await click(creator, 'Home');
+  await creator.getByRole('button', { name: new RegExp(`Completed Match Quota .*Match ${code}`, 'i') }).click();
+  await click(creator, 'Delete completed match');
+  await creator.locator('#sharedHomePanel').waitFor();
+
+  // Connect a separate browser to the private roster using its key.
+  await gotoSetup(guest, url);
+  await guest.getByText('Use a saved group roster').click();
+  await guest.getByLabel('Existing roster key').fill(rosterToken);
+  await click(guest, 'Open roster');
+  await guest.getByRole('button', { name: 'Edit Paul', exact: true }).waitFor();
+
+  await creator.reload();
+  await click(creator, 'Start a Match');
+  await creator.selectOption('#sharedGameType', 'one_two_plus_three');
+  assert.equal(await creator.locator('#sharedPlayerCount').inputValue(), '5');
+  await click(creator, 'Create match code');
+  await creator.locator('#sharedMatchPanel').waitFor();
+  await creator.getByRole('button', { name: 'Claim team' }).first().click();
+  const legacyNames = creator.locator('.shared-claim-name');
+  for (let i = 0; i < 5; i++) await legacyNames.nth(i).fill('Golfer ' + (i + 1));
+  await click(creator, 'Begin scoring');
+  await creator.locator('#liveEntryPanel').waitFor();
+  const legacy = await creator.evaluate(() => {
+    const players = [5, 4, 3, 6, 7].map(score => ({ scores: Array(18).fill(score) }));
+    return {
+      four: calculateBallScores(players.slice(0, 4), 'one_two'),
+      five: calculateBallScores(players, 'one_two'),
+      fiveCombined: calculateBallScores(players, 'one_two_plus_three'),
+      press: calculateNineMatch([1, 1, -1, 0, 1, 0, 0, 0, 0], 'Paul', 'Steve')
+    };
+  });
+  for (const result of [legacy.four, legacy.five, legacy.fiveCombined]) {
+    assert.equal(result.oneBall[0], 3);
+  }
+  assert.equal(legacy.four.secondGame[0], 4);
+  assert.equal(legacy.five.secondGame[0], 4);
+  assert.equal(legacy.fiveCombined.secondGame[0], 9);
+  assert.equal(legacy.press.pressAfterHole, 2);
+  assert.equal(legacy.press.states[2].display, '1-1');
+  assert.equal(legacy.press.finalDisplay, '2-0');
+
+  await creator.locator('#saveExitLiveButton').click();
+  await creator.locator('#sharedMatchPanel').waitFor();
+  const ballSession = await creator.evaluate(() => JSON.parse(localStorage.getItem('colonialSharedMatchV72')));
+  const ballCode = ballSession.code;
+  const ballMatch = await backend.api({ action: 'state', code: ballCode });
+  const firstTeam = ballMatch.payload.teams[0];
+  const otherTeam = await backend.api({ action: 'claim', code: ballCode, slotNumber: 2, teamName: 'Other',
+    playerNames: Array.from({ length: 5 }, (_, i) => 'Other ' + (i + 1)) });
+  assert.equal(otherTeam.status, 200);
+  for (const [team, captainToken, score] of [
+    [firstTeam, ballSession.captains[firstTeam.id], 4], [otherTeam.payload.team, otherTeam.payload.captainToken, 5]
+  ]) {
+    const result = await backend.api({ action: 'confirm', code: ballCode, teamId: team.id, captainToken, verified: true,
+      scores: team.playerNames.map(() => Array(18).fill(score)) });
+    assert.equal(result.status, 200);
+  }
+  await click(creator, 'Refresh now');
+  await creator.getByText(/Team Other 1 owes Team Golfer 1 \$80 per man/).waitFor();
+  assert.deepEqual(errors, []);
+});

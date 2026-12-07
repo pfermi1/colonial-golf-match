@@ -189,6 +189,7 @@ let sharedSession = loadSharedSession();
 let knownSharedMatches = loadKnownSharedMatches();
 let sharedState = null;
 let sharedPollTimer = null;
+let sharedRefreshSequence = 0;
 let pendingSharedClaimSlot = null;
 let sharedSyncTimer = null;
 let liveDrafts = loadLiveDrafts();
@@ -206,7 +207,7 @@ renderLiveDrafts();
 renderLiveNameFields();
 renderSharedResume();
 refreshSharedGameOptions();
-showPanel(sharedHomePanel); // v7.5.0 shared-first startup
+showPanel(sharedHomePanel); // v7.6.0 shared-first startup
 
 
 
@@ -216,6 +217,7 @@ function normalizedGameType(gameType, playerCount) {
   return Number(playerCount) === 5 ? 'one_two_plus_three' : 'one_two';
 }
 function gameDisplayName(gameType, playerCount) {
+  if (gameType === 'quota') return 'Quota';
   return normalizedGameType(gameType, playerCount) === 'one_two_plus_three' ? '1 / 2+3 Ball' : '1 / 2 Ball';
 }
 function secondGameLabel(gameType, playerCount) {
@@ -223,12 +225,14 @@ function secondGameLabel(gameType, playerCount) {
 }
 function refreshSharedGameOptions() {
   if (!sharedGameType || !sharedPlayerCount) return;
-  const count = Number(sharedPlayerCount.value);
-  const prior = sharedGameType.value;
-  sharedGameType.innerHTML = count === 5
-    ? '<option value="one_two">1 / 2 Ball</option><option value="one_two_plus_three">1 / 2+3 Ball</option>'
-    : '<option value="one_two">1 / 2 Ball</option>';
-  if ([...sharedGameType.options].some(o => o.value === prior)) sharedGameType.value = prior;
+  const game = sharedGameType.value;
+  const isQuota = game === 'quota';
+  sharedPlayerCount.closest('label').classList.toggle('hidden', isQuota);
+  sharedTeamCount.closest('label').classList.toggle('hidden', isQuota);
+  const fourPlayers = sharedPlayerCount.querySelector('option[value="4"]');
+  fourPlayers.disabled = game === 'one_two_plus_three';
+  if (fourPlayers.disabled) sharedPlayerCount.value = '5';
+  createSharedMatchNowButton.textContent = isQuota ? 'Set up Quota' : 'Create match code';
 }
 
 function loadKnownSharedMatches() {
@@ -273,22 +277,22 @@ function renderSharedResume() {
   }
   resumeSharedMatch.classList.remove('hidden');
   const heading=document.createElement('div'); heading.className='known-match-heading'; heading.textContent='Your matches'; resumeSharedMatch.appendChild(heading);
-  knownSharedMatches.slice(0,6).forEach(match=>{
+  knownSharedMatches.forEach(match=>{
     const btn=document.createElement('button'); btn.type='button'; btn.className='known-match-button';
     const kind=match.complete?'Completed Match':'Resume Match';
-    btn.innerHTML=`<span class="resume-kind">${kind}</span><strong>${escapeHtml(gameDisplayName(match.gameType,match.playerCount))}</strong><span>${escapeHtml(formatMatchDate(match.createdAt))} · Match ${escapeHtml(String(match.code))}</span>`;
+    btn.innerHTML=`<span class="resume-kind">${kind}</span><strong>${escapeHtml(gameDisplayName(match.gameType,match.playerCount))}</strong><span>${escapeHtml(formatMatchDate(match.createdAt))}</span><span>Match ${escapeHtml(String(match.code))}</span>`;
     btn.addEventListener('click',()=>openSharedMatch(String(match.code)));
     resumeSharedMatch.appendChild(btn);
   });
 }
 
 createSharedMatchButton?.addEventListener('click', () => { sharedCreateMessage.textContent=''; refreshSharedGameOptions(); showPanel(sharedCreatePanel); });
-sharedPlayerCount?.addEventListener('change', refreshSharedGameOptions);
+sharedGameType?.addEventListener('change', refreshSharedGameOptions);
 joinSharedMatchButton?.addEventListener('click', () => { sharedJoinMessage.textContent=''; sharedJoinCode.value=''; showPanel(sharedJoinPanel); setTimeout(()=>sharedJoinCode?.focus(),0); });
 cancelSharedCreateButton?.addEventListener('click', () => showPanel(sharedHomePanel));
 cancelSharedJoinButton?.addEventListener('click', () => showPanel(sharedHomePanel));
 leaveSharedMatchButton?.addEventListener('click', () => { stopSharedPolling(); renderSharedResume(); showPanel(sharedHomePanel); });
-refreshSharedMatchButton?.addEventListener('click', () => refreshSharedMatch());
+refreshSharedMatchButton?.addEventListener('click', () => refreshSharedMatch().catch(() => {}));
 
 function forgetKnownSharedMatch(code) {
   const target=String(code||'');
@@ -316,18 +320,23 @@ cancelSharedMatchButton?.addEventListener('click', async () => {
 });
 cancelSharedClaimButton?.addEventListener('click', () => { renderSharedMatch(); showPanel(sharedMatchPanel); });
 
+function openCreatedSharedMatch(state) {
+  sharedSession = { code: state.match.code, captains: {}, ownerToken: state.ownerToken || '' };
+  sharedState = state;
+  upsertKnownSharedMatch(state.match, { complete: false, ownerToken: sharedSession.ownerToken, captains: {} });
+  saveSharedSession();
+  showPanel(sharedMatchPanel);
+  renderSharedMatch();
+  startSharedPolling();
+}
+
 createSharedMatchNowButton?.addEventListener('click', async () => {
+  if (sharedGameType.value === 'quota') { QuotaUI.openSetup(); return; }
   sharedCreateMessage.textContent = 'Creating shared match...';
   createSharedMatchNowButton.disabled = true;
   try {
     const state = await sharedApi({ action:'create', playerCount:Number(sharedPlayerCount.value), teamCount:Number(sharedTeamCount.value), gameType:sharedGameType.value });
-    sharedSession = { code: state.match.code, captains: {}, ownerToken: state.ownerToken || '' };
-    saveSharedSession();
-    sharedState = state;
-    upsertKnownSharedMatch(state.match,{complete:false,ownerToken:state.ownerToken||''});
-    renderSharedMatch();
-    showPanel(sharedMatchPanel);
-    startSharedPolling();
+    openCreatedSharedMatch(state);
   } catch (error) { sharedCreateMessage.textContent = error.message; }
   finally { createSharedMatchNowButton.disabled = false; }
 });
@@ -337,12 +346,12 @@ joinSharedMatchNowButton?.addEventListener('click', async () => {
   if (code.length !== 4) { sharedJoinMessage.textContent='Enter the 4-digit match code.'; return; }
   sharedJoinMessage.textContent='Opening match...';
   try {
-    const state = await sharedApi({ action:'state', code });
     const remembered=knownSharedMatches.find(x=>String(x.code)===code);
+    const state = await sharedApi({ action:'state', code, captains: remembered?.captains, ownerToken: remembered?.ownerToken });
     const rememberedCaptains=remembered?.captains || {};
     const participating=state.teams.some(team => Boolean(rememberedCaptains[team.id]));
     const allClaimed=state.teams.length>0 && state.teams.every(team => team.claimed);
-    if (allClaimed && !participating) {
+    if (allClaimed && !participating && !(state.match.gameType === 'quota' && remembered?.ownerToken)) {
       sharedJoinMessage.textContent=`All teams have been claimed for Match ${code}.`;
       return;
     }
@@ -350,9 +359,9 @@ joinSharedMatchNowButton?.addEventListener('click', async () => {
     saveSharedSession();
     sharedState = state;
     upsertKnownSharedMatch(state.match,{complete:sharedMatchIsComplete(),captains:sharedSession.captains||{}});
-    renderSharedMatch();
     showPanel(sharedMatchPanel);
-    startSharedPolling();
+    renderSharedMatch();
+    if (!sharedMatchIsComplete()) startSharedPolling();
   } catch (error) { sharedJoinMessage.textContent=error.message; }
 });
 
@@ -360,25 +369,31 @@ async function openSharedMatch(code) {
   stopSharedPolling();
   if (!sharedSession || sharedSession.code !== String(code)) { const remembered=knownSharedMatches.find(x=>String(x.code)===String(code)); sharedSession = { code:String(code), captains:remembered?.captains || {}, ownerToken:remembered?.ownerToken || '' }; }
   saveSharedSession();
+  sharedTeams.replaceChildren();
   showPanel(sharedMatchPanel);
   sharedMatchMessage.textContent='Loading shared match...';
-  try { await refreshSharedMatch(); startSharedPolling(); }
+  try { await refreshSharedMatch(); if (sharedSession?.code === String(code) && !sharedMatchIsComplete()) startSharedPolling(); }
   catch (error) { sharedMatchMessage.textContent=error.message; }
 }
 
 async function refreshSharedMatch() {
   if (!sharedSession?.code) return;
   const code=String(sharedSession.code);
+  const sequence = ++sharedRefreshSequence;
   try {
-    const state = await sharedApi({ action:'state', code });
+    const session = sharedSession;
+    const state = await sharedApi({ action:'state', code, captains: session.captains, ownerToken: session.ownerToken });
+    if (sequence !== sharedRefreshSequence || sharedSession !== session || (state.match.gameType === 'quota' && sharedMatchPanel.classList.contains('hidden'))) return;
     sharedState = state;
     upsertKnownSharedMatch(state.match,{complete:sharedMatchIsComplete(),captains:sharedSession?.captains||{},ownerToken:sharedSession?.ownerToken||''});
     renderSharedMatch();
     sharedMatchMessage.textContent='';
   } catch(error) {
+    if (sequence !== sharedRefreshSequence || sharedSession?.code !== code) return;
     if(/match code not found/i.test(String(error?.message||''))){
       stopSharedPolling(); forgetKnownSharedMatch(code); showPanel(sharedHomePanel); return;
     }
+    sharedMatchMessage.textContent = error.message;
     throw error;
   }
 }
@@ -466,6 +481,10 @@ function renderCompletedMatchSummary() {
 
 function renderSharedMatch() {
   if (!sharedState?.match || !sharedTeams) return;
+  if (sharedState.match.gameType === 'quota') { QuotaUI.renderMatch(sharedState); return; }
+  if (sharedLiveComparisons.nextElementSibling !== refreshSharedMatchButton) {
+    sharedLiveComparisons.after(refreshSharedMatchButton);
+  }
   if (sharedMatchIsComplete()) { renderCompletedMatchSummary(); return; }
   const match = sharedState.match;
   const secondLabel = secondGameLabel(match.gameType,match.playerCount);
@@ -1145,7 +1164,7 @@ backFromComparisonButton.addEventListener('click', () => {
     renderSharedMatch(); showPanel(sharedMatchPanel); startSharedPolling();
   } else { showPanel(roundPanel); }
 });
-completedMatchHomeButton?.addEventListener('click',()=>{ renderSharedResume(); showPanel(sharedHomePanel); });
+completedMatchHomeButton?.addEventListener('click',()=>{ stopSharedPolling(); renderSharedResume(); showPanel(sharedHomePanel); });
 
 deleteCompletedMatchButton?.addEventListener('click', async () => {
   const code=String(sharedState?.match?.code || sharedSession?.code || '');
@@ -1315,7 +1334,7 @@ closeDialog.addEventListener('click', () => photoDialog.close());
 closeHoleDialog.addEventListener('click', () => holeDialog.close());
 
 function showPanel(panel) {
-  [sharedHomePanel, sharedCreatePanel, sharedJoinPanel, sharedMatchPanel, sharedClaimPanel, completedMatchPanel, roundPanel, liveSetupPanel, liveEntryPanel, betVerifyPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
+  [sharedHomePanel, sharedCreatePanel, ...QuotaUI.panels, sharedJoinPanel, sharedMatchPanel, sharedClaimPanel, completedMatchPanel, roundPanel, liveSetupPanel, liveEntryPanel, betVerifyPanel, uploadPanel, reviewPanel, ballCardPanel, comparisonPanel, rawOcrPanel, cellDiagnosticPanel]
     .filter(Boolean)
     .forEach(item => item.classList.add('hidden'));
   if (panel) panel.classList.remove('hidden');
@@ -1970,7 +1989,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.5.0 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.6.0 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

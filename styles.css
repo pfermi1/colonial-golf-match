@@ -515,9 +515,10 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 /* v7.4 multiple-match home */
 .shared-resume{display:grid;gap:8px;margin-top:16px}
 .known-match-heading{font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:3px 0}
-.known-match-button{width:100%;display:grid;grid-template-columns:1fr auto;grid-template-areas:"kind code" "date code";text-align:left;gap:2px 12px;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#fff;color:inherit}
+.known-match-button{width:100%;display:grid;grid-template-columns:1fr auto;grid-template-areas:"kind code" "game code" "date code";text-align:left;gap:2px 12px;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#fff;color:inherit}
 .known-match-button .resume-kind{grid-area:kind;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:900}
-.known-match-button strong{grid-area:date;font-size:16px}
+.known-match-button strong{grid-area:game;font-size:16px}
+.known-match-button span:nth-last-child(2){grid-area:date;color:var(--muted);font-size:13px}
 .known-match-button span:last-child{grid-area:code;align-self:center;font-weight:900;font-size:16px}
 .compact-match-code{margin:0 0 16px}
 
@@ -533,3 +534,44 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 .shared-nine-final span{font-size:.72rem;font-weight:800;letter-spacing:.06em}
 .shared-nine-final strong{text-align:right;font-size:.9rem}
 .shared-front-finals{margin-bottom:.65rem;opacity:.82}
+
+/* Quota */
+.quota-section, .quota-box, .quota-groups { margin: 16px 0; min-width: 0; }
+.quota-box { padding: 12px; border: 1px solid #aab9c8; border-radius: 12px; }
+.quota-box summary { font-weight: 700; cursor: pointer; }
+.quota-box h4 { margin: 0 0 4px; }
+.quota-box p { margin: 5px 0; }
+.quota-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.quota-actions .field { flex: 1 1 125px; margin: 0; }
+.quota-standings-head { justify-content: space-between; align-items: center; }
+.quota-standings-head select { width: auto; }
+.quota-table { max-width: 100%; overflow-x: auto; margin: 8px 0 14px; }
+.quota-table table { width: 100%; border-collapse: collapse; }
+.quota-table th, .quota-table td { text-align: left; padding: 8px; border-bottom: 1px solid #d7e0e9; white-space: nowrap; }
+.quota-table thead th { background: #eef4f9; color: #123b63; }
+.quota-roster-check { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.quota-roster-check input, .quota-bet input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+.quota-groups { display: grid; gap: 8px; }
+.quota-groups article { margin: 0; }
+.quota-bets { display: grid; gap: 8px; }
+.quota-bet { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.quota-bet label { display: flex; align-items: center; gap: 4px; }
+.quota-amount input { width: 92px; }
+.quota-player { border-bottom: 1px solid #d7e0e9; padding: 5px 0; }
+.quota-player-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 3px; }
+.quota-player-head span { flex: none; font-size: .89rem; color: #233f60; font-weight: 700; }
+.quota-score-buttons { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)) auto auto; gap: 4px; }
+.quota-score-buttons button { min-height: 44px; min-width: 0; padding: 2px; font-size: .95rem; }
+.quota-score-buttons button[data-more-score], .quota-score-buttons button[data-clear-score] { padding: 3px 7px; }
+.quota-player form { margin-top: 4px; }
+.quota-hole-total { margin: 8px 0; }
+.quota-positive { color: #126533; font-weight: 800; }
+.quota-negative { color: #ad242b; font-weight: 800; }
+#quotaEntryPanel .live-hole-nav label { display: flex; align-items: center; gap: 6px; justify-content: center; }
+#quotaEntryPanel .live-hole-nav select { width: auto; min-width: 53px; padding: 5px; }
+#quotaEntryPanel .live-entry-players { gap: 0; }
+@media (max-width: 525px) {
+  .quota-score-buttons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .quota-score-buttons button[data-clear-score] { grid-column: span 2; }
+  .quota-table th, .quota-table td { padding: 5px; font-size: .86rem; }
+}
