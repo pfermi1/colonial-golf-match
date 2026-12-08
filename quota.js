@@ -50,7 +50,7 @@
     const tee = input?.tee;
     if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id) ||
         !name || name.length > 40 || index === null || !Object.hasOwn(config.tees, tee)) {
-      throw new Error('Enter a name, a Handicap Index with up to one decimal (e.g. 8.4 or +2.1), and a tee.');
+      throw new Error('Enter a name, a HCP Index with up to one decimal (e.g. 8.4 or +2.1), and a tee.');
     }
     const { slope, rating } = config.tees[tee];
     const scaled = Math.round(index * 10) * slope + Math.round((rating - config.par) * 10) * 113;
@@ -188,11 +188,11 @@
       return { ...option, cents: bet.cents };
     });
     if (skins != null && (players.length < 2 || !['none', 'carry'].includes(skins.ties))) {
-      throw new Error('Handicap Skins needs at least two golfers and a rule for tied holes.');
+      throw new Error('HCP Skins needs at least two golfers and a rule for tied holes.');
     }
     const format = ballFormat(normalized);
     if (ball != null && (!format || ball !== format)) {
-      throw new Error('Handicap Ball needs equal teams of four for 1 / 2 Ball or five for 1 / 2+3 Ball.');
+      throw new Error('HCP Ball needs equal teams of four for 1 / 2 Ball or five for 1 / 2+3 Ball.');
     }
     if (ballBetCents !== undefined &&
         (!ball || !Number.isInteger(ballBetCents) || ballBetCents < 1 || ballBetCents > maxBetCents)) {

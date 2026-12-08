@@ -62,6 +62,9 @@ test('Real PostgreSQL migration and production function lifecycle', async t => {
     assert.notEqual(edited.golfers[0].quota, 40);
     assert.equal((await api({ action: 'state', code: match.match.code })).match.quota.teams[0][0].quota, 40);
     assert.deepEqual((await api({ action: 'roster-write', token: a.token, revision: edited.revision, golfers: [] })).golfers, []);
+    const preserved = (await api({ action: 'state', code: match.match.code })).match.quota.teams[0][0];
+    assert.equal(preserved.id, golfer.id);
+    assert.equal(preserved.quota, 40);
   });
 
   await t.test('Individual, team and combined validation and different group sizes', async () => {
@@ -114,23 +117,65 @@ test('Real PostgreSQL migration and production function lifecycle', async t => {
     await api(score(first, 'confirm', { captainToken: second.captainToken }), 403);
     const scores = first.team.scores.map(row => [...row]);
     scores[0][0] = 12;
+    scores[1][0] = 5;
+    scores[0][1] = 7;
+    scores[1][1] = 8;
     const saved = await api(score(first, 'update', { scores }));
-    const fromSecond = await api({ action: 'state', code, captains: { [second.team.id]: second.captainToken } });
-    assert.equal(fromSecond.teams[0].scores[0][0], 12);
+    const secondAuth = { code, captains: { [second.team.id]: second.captainToken } };
+    const fromSecond = await api({ action: 'state', ...secondAuth });
+    assert.deepEqual(fromSecond.sharedHoles, []);
+    assert.deepEqual(fromSecond.teams[0].scores[0].slice(0, 2), [null, null]);
+    assert.deepEqual((await api({ action: 'state', ...auth })).teams[0].scores[0].slice(0, 2), [12, 7]);
+    const ownerView = await api({ action: 'state', code, ownerToken: initial.ownerToken });
+    assert.deepEqual(ownerView.teams[0].scores[0].slice(0, 2), [null, null]);
+    const secondScores = [Array(18).fill(null)];
+    secondScores[0][0] = 5;
+    const savedSecond = await api(score(second, 'update', { scores: secondScores }));
+    const revealed = await api({ action: 'state', ...secondAuth });
+    assert.deepEqual(revealed.sharedHoles, [0]);
+    assert.deepEqual(revealed.teams[0].scores[0].slice(0, 2), [12, null]);
     await api(score(first, 'update'), 409);
     const fixed = await api(score({ ...first, team: saved.team }, 'update'));
     await api(score({ ...first, team: fixed.team }, 'confirm'));
     await api(score(first, 'update'), 409);
     assert.equal((await api({ action: 'state', ...auth })).match.status, 'live');
     await api({ action: 'delete', code, ownerToken: initial.ownerToken }, 409);
-    await api(score(second, 'confirm'));
+    await api(score({ ...second, team: savedSecond.team }, 'confirm'));
     const final = await api({ action: 'state', ...auth });
     assert.equal(final.match.status, 'completed');
+    assert.equal(final.sharedHoles.length, 18);
     assert.ok(final.teams.every(team => team.confirmed && team.verified));
     await api({ action: 'cancel', code, ownerToken: initial.ownerToken }, 409);
     await api({ action: 'delete', code, ownerToken: first.captainToken }, 403);
     await api({ action: 'delete', code, ownerToken: initial.ownerToken });
     await api({ action: 'state', ...auth }, 404);
+  });
+
+  await t.test('A shared hole waits for all three scoring groups and every player score', async () => {
+    const match = await api(setupQuota([3, 3, 3], 'both'));
+    const code = match.match.code;
+    const ownerView = () => api({ action: 'state', code, ownerToken: match.ownerToken });
+    const save = (claim, scores) => api({
+      action: 'update', code, teamId: claim.team.id, captainToken: claim.captainToken,
+      slotNumber: claim.team.slotNumber, revision: claim.team.updatedAt, currentHole: 1, scores
+    });
+    const cards = [4, 5, 6].map(value => Array.from({ length: 3 }, () => [value, value, ...Array(16).fill(null)]));
+    for (const slotNumber of [1, 2]) {
+      const claim = await api({ action: 'claim', code, slotNumber });
+      await save(claim, cards[slotNumber - 1]);
+    }
+    assert.deepEqual((await ownerView()).sharedHoles, []);
+    const last = await api({ action: 'claim', code, slotNumber: 3 });
+    cards[2][0][0] = null;
+    const saved = await save(last, cards[2]);
+    const partial = await ownerView();
+    assert.deepEqual(partial.sharedHoles, [1]);
+    assert.deepEqual(partial.teams.map(team => team.scores[0].slice(0, 2)), [
+      [null, 4], [null, 5], [null, 6]
+    ]);
+    cards[2][0][0] = 6;
+    await save({ ...last, team: saved.team }, cards[2]);
+    assert.deepEqual((await ownerView()).sharedHoles, [0, 1]);
   });
 
   await t.test('Legacy 4- and 5-player Ball game creation, join, caps, completion and cancellation', async () => {
@@ -145,7 +190,12 @@ test('Real PostgreSQL migration and production function lifecycle', async t => {
         const request = { action: 'confirm', code, teamId: claim.team.id, captainToken: claim.captainToken, verified: true,
           scores: playerNames.map(() => Array(18).fill(4)) };
         await api({ ...request, scores: playerNames.map(() => Array(18).fill(8)) }, 400);
-        await api(request);
+        const confirmed = await api(request);
+        if (slotNumber === 1) {
+          assert.deepEqual(confirmed.state.sharedHoles, []);
+          const spectator = await api({ action: 'state', code });
+          assert.equal(spectator.teams[0].scores[0][0], null);
+        }
       }
       assert.ok((await api({ action: 'state', code })).teams.every(team => team.confirmed));
       await api({ action: 'delete', code, ownerToken: match.ownerToken });

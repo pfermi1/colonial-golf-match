@@ -80,19 +80,15 @@ async function getState(body) {
   if (!/^\d{4}$/.test(code)) return reply(400, { error: 'Enter the 4-digit match code.' });
   const match = await findMatch(code);
   if (!match) return reply(404, { error: 'Match code not found.' });
+  const teams = await loadTeams(match);
+  const captainIds = authorizedTeamIds(teams, body.captains);
   if (match.game_type === 'quota') {
-    const teams = await loadTeams(match);
     const ownerAuthorized = body.ownerToken && match.cancel_token_hash === hashToken(body.ownerToken);
-    const captainAuthorized = teams.some(team => {
-      const token = body.captains?.[team.id];
-      return typeof token === 'string' && team.captain_token_hash === hashToken(token);
-    });
-    if (teams.length && teams.every(team => team.captain_token_hash) && !ownerAuthorized && !captainAuthorized) {
+    if (teams.length && teams.every(team => team.captain_token_hash) && !ownerAuthorized && !captainIds.size) {
       return reply(403, { error: `All teams have been claimed for Match ${code}.` });
     }
-    return reply(200, { match: publicMatch(match), teams: teams.map(publicTeam) });
   }
-  return reply(200, await stateForMatch(match));
+  return reply(200, sharedStateForTeams(match, teams, captainIds));
 }
 
 async function claimTeam(body) {
@@ -162,7 +158,7 @@ async function updateTeam(body, confirm) {
   }, true);
   if (!updated.ok) throw new Error(updated.error || 'Could not save team scores.');
 
-  return reply(200, { team: publicTeam(updated.data[0]), state: await stateForMatch(match) });
+  return reply(200, { team: publicTeam(updated.data[0]), state: await stateForMatch(match, new Set([team.id])) });
 }
 
 async function cancelMatch(body) {
@@ -228,8 +224,44 @@ async function findMatch(code) {
   return Array.isArray(result.data) ? result.data[0] || null : null;
 }
 
-async function stateForMatch(match) {
-  return { match: publicMatch(match), teams: (await loadTeams(match)).map(publicTeam) };
+async function stateForMatch(match, captainIds = new Set()) {
+  return sharedStateForTeams(match, await loadTeams(match), captainIds);
+}
+
+function authorizedTeamIds(teams, captains) {
+  return new Set(teams.filter(team => {
+    const token = captains?.[team.id];
+    return typeof token === 'string' && team.captain_token_hash === hashToken(token);
+  }).map(team => team.id));
+}
+
+function sharedStateForTeams(match, teams, captainIds) {
+  const holes = Array.from({ length: 18 }, (_, hole) => hole);
+  const allClaimed = teams.length === match.team_count && teams.every(team => team.captain_token_hash);
+  const maxScore = match.game_type === 'quota' ? 999 : 7;
+  const sharedHoles = allClaimed ? holes.filter(hole => teams.every(team => {
+    const playerCount = match.game_type === 'quota'
+      ? match.quota_config?.teams?.[team.slot_number - 1]?.length : match.player_count;
+    return playerCount > 0 && Array.isArray(team.scores) && team.scores.length === playerCount && team.scores.every(row => {
+      const score = Number(row?.[hole]);
+      return Number.isSafeInteger(score) && score >= 1 && score <= maxScore;
+    });
+  })) : [];
+  const complete = teams.length === match.team_count && teams.every(team => team.confirmed);
+  const visible = new Set(sharedHoles);
+  return {
+    match: publicMatch(match),
+    sharedHoles,
+    teams: teams.map(team => {
+      const card = publicTeam(team);
+      if (complete || captainIds.has(team.id)) return card;
+      return {
+        ...card,
+        scores: card.scores.map(row => holes.map(hole => visible.has(hole) ? row?.[hole] ?? null : null)),
+        currentHole: 0
+      };
+    })
+  };
 }
 
 async function loadTeams(match) {

@@ -563,6 +563,8 @@ dialog img { width: 100%; max-height: 82vh; object-fit: contain; }
 .quota-score-buttons { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)) auto auto; gap: 4px; }
 .quota-score-buttons button { min-height: 44px; min-width: 0; padding: 2px; font-size: .95rem; }
 .quota-score-buttons button[data-more-score], .quota-score-buttons button[data-clear-score] { padding: 3px 7px; }
+.quota-golfer-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 2px 0 5px; font-size: .8rem; }
+.quota-golfer-meta span { white-space: nowrap; }
 .quota-player form { margin-top: 4px; }
 .quota-hole-total { margin: 8px 0; }
 .quota-positive { color: #126533; font-weight: 800; }

@@ -424,6 +424,16 @@ function sharedMatchIsComplete() {
   return Boolean(sharedState?.teams?.length) && sharedState.teams.every(team => team.claimed && team.confirmed);
 }
 
+// A captain’s private card is used for editing. Live comparisons use the shared holes only.
+function sharedScoredTeams(state) {
+  if (state.teams.every(team => team.confirmed)) return state.teams;
+  const visible = new Set(state.sharedHoles || []);
+  return state.teams.map(team => ({
+    ...team,
+    scores: team.scores.map(row => row.map((score, hole) => visible.has(hole) ? score : null))
+  }));
+}
+
 function completedPairResult(aTeam,bTeam,playerCount,gameType=sharedState?.match?.gameType) {
   const a=sharedTeamCard(aTeam,playerCount,gameType), b=sharedTeamCard(bTeam,playerCount,gameType);
   const nameA=sharedDisplayTeamName(aTeam), nameB=sharedDisplayTeamName(bTeam);
@@ -604,14 +614,14 @@ function calculatePartialBallScores(players, gameType) {
 }
 function renderSharedLiveComparisons() {
   if (!sharedLiveComparisons) return; sharedLiveComparisons.innerHTML='';
-  const teams=sharedState.teams.filter(t=>t.claimed).map(t=>({team:t,card:sharedTeamCard(t,sharedState.match.playerCount,sharedState.match.gameType)}));
+  const teams=sharedScoredTeams(sharedState).filter(t=>t.claimed).map(t=>({team:t,card:sharedTeamCard(t,sharedState.match.playerCount,sharedState.match.gameType)}));
   if (teams.length<2) return;
   const heading=document.createElement('div'); heading.className='mini-section-heading'; heading.innerHTML='<span class="eyebrow">Live match</span><strong>Head-to-head</strong>'; sharedLiveComparisons.appendChild(heading);
   for(let i=0;i<teams.length;i++) for(let j=i+1;j<teams.length;j++) {
     const a=teams[i],b=teams[j], common=Math.min(sharedTeamThrough(a.team,sharedState.match.playerCount),sharedTeamThrough(b.team,sharedState.match.playerCount));
     const item=document.createElement('article'); item.className='shared-comparison-card';
     const leftName=sharedDisplayTeamName(a.team), rightName=sharedDisplayTeamName(b.team);
-    if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Waiting for both teams to finish Hole 1.</p>`; }
+    if(common===0){ item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3><p>Waiting for every team to finish Hole 1.</p>`; }
     else {
       const secondLabel=secondGameLabel(sharedState.match.gameType,sharedState.match.playerCount);
       const formatLive=(state)=>{
@@ -646,7 +656,7 @@ function renderSharedLiveComparisons() {
         }
       }
       item.innerHTML=`<h3>Team ${escapeHtml(leftName)} vs Team ${escapeHtml(rightName)}</h3>${body}`;
-      if(a.team.confirmed&&b.team.confirmed){ const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='View final match';btn.addEventListener('click',()=>renderComparison(a.card,b.card));item.appendChild(btn); }
+      if(common===18&&a.team.confirmed&&b.team.confirmed){ const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='View final match';btn.addEventListener('click',()=>renderComparison(a.card,b.card));item.appendChild(btn); }
     }
     sharedLiveComparisons.appendChild(item);
   }
@@ -1991,7 +2001,7 @@ function renderCellDiagnostics(payload) {
 
   if (debug.semanticMode) {
     cellDiagnosticMeta.textContent =
-      'v7.8.2 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
+      'v7.8.6 photo diagnostic: the v6.1 GPT-5.6 Sol single read parsed successfully. No reading algorithm was changed.';
     return;
   }
 

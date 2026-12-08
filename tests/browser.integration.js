@@ -45,15 +45,15 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   for (const [i, name] of ['Paul', 'Steve', 'Ron', 'Mike', 'Tim', 'Bill', 'Rick', 'Tom', 'Sam', 'Alex'].entries()) {
     await click(creator, 'Add golfer');
     await creator.getByLabel('Name', { exact: true }).fill(name);
-    await creator.getByLabel('Handicap Index', { exact: true }).fill(i === 0 ? '+2.1' : String(8.4 + i));
+    await creator.getByLabel('HCP Index', { exact: true }).fill(i === 0 ? '+2.1' : String(8.4 + i));
     await creator.getByLabel('Tee', { exact: true }).selectOption(i === 0 ? 'Blue' : 'Silver');
     await click(creator, 'Save golfer');
     await creator.getByRole('button', { name: `Edit ${name}`, exact: true }).waitFor();
   }
   await click(creator, 'Edit Steve');
-  await creator.getByLabel('Handicap Index', { exact: true }).fill('8.4');
+  await creator.getByLabel('HCP Index', { exact: true }).fill('8.4');
   await creator.getByLabel('Tee', { exact: true }).selectOption('Silver');
-  assert.match(await creator.locator('[data-golfer-preview]').textContent(), /Course handicap 8 · Quota 28/);
+  assert.match(await creator.locator('[data-golfer-preview]').textContent(), /Course HCP 8 · Quota 28/);
   await click(creator, 'Save golfer');
   await creator.locator('[data-edit-form]').waitFor({ state: 'hidden' });
   await click(creator, 'Match options');
@@ -62,7 +62,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.getByRole('checkbox', { name: 'Sam', exact: true }).uncheck();
   await creator.getByRole('checkbox', { name: 'Alex', exact: true }).uncheck();
   await click(creator, 'Review selected golfers');
-  await creator.getByRole('columnheader', { name: 'Strokes off low', exact: true }).waitFor();
+  await creator.getByRole('columnheader', { name: 'Adj HCP', exact: true }).waitFor();
   const paulReview = creator.getByRole('row', { name: /Paul.*Blue/ });
   const steveReview = creator.getByRole('row', { name: /Steve.*Silver/ });
   assert.deepEqual(await paulReview.getByRole('cell').allTextContents(), ['+2.1', 'Blue', '+1', '0', '37']);
@@ -111,7 +111,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await click(creator, 'Confirm golfers');
   assert.equal(await ballSelect.inputValue(), '');
   assert.equal(await ballSelect.locator('option[value="one_two_plus_three"]').evaluate(option => option.disabled), true);
-  await creator.getByRole('checkbox', { name: 'Handicap Skins' }).check();
+  await creator.getByRole('checkbox', { name: 'HCP Skins' }).check();
   await creator.getByLabel('Tied holes').selectOption('carry');
   await creator.getByRole('columnheader', { name: 'Skins strokes', exact: true }).waitFor();
   await ballSelect.selectOption('one_two');
@@ -138,7 +138,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.locator('#sharedMatchPanel').waitFor();
   const code = await creator.locator('#sharedMatchCode').textContent();
   assert.match(code, /^\d{4}$/);
-  await creator.getByRole('heading', { name: 'Handicap Skins', exact: true }).waitFor();
+  await creator.getByRole('heading', { name: 'HCP Skins', exact: true }).waitFor();
   const createdQuota = (await backend.api({ action: 'state', code })).payload.match.quota;
   assert.equal(createdQuota.skins.ties, 'carry');
   assert.equal(createdQuota.ball, 'one_two');
@@ -179,10 +179,23 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
 
   const aSession = await a.evaluate(() => JSON.parse(localStorage.getItem('colonialSharedMatchV72')));
   const bSession = await b.evaluate(() => JSON.parse(localStorage.getItem('colonialSharedMatchV72')));
-  const persisted = await backend.api({ action: 'state', code, captains: bSession.captains });
+  const persisted = await backend.api({ action: 'state', code, captains: aSession.captains });
   assert.equal(persisted.payload.teams[0].scores[0][0], 5);
+  const opponent = await backend.api({ action: 'state', code, captains: bSession.captains });
+  assert.equal(opponent.payload.teams[0].scores[0][0], null);
+  assert.deepEqual(opponent.payload.sharedHoles, []);
+  const metadata = aEditor.locator('.quota-golfer-meta');
+  assert.match(await metadata.innerText(), /Adj HCP \d+/);
+  assert.doesNotMatch(await metadata.innerText(), /Quota|Off low/);
+  assert.ok(await metadata.locator('span').evaluateAll(spans => new Set(spans.map(span => span.offsetTop)).size === 1));
   await click(a, 'Save & exit');
   await a.locator('#sharedMatchPanel').waitFor();
+  await a.locator('#sharedLiveComparisons').getByText(/Common holes: 0 front · 0 back · 0 overall/).first().waitFor();
+  await click(b, 'Refresh now');
+  await b.locator('#sharedMatchPanel [data-card="1"]').click();
+  const opponentGross = b.locator('#quotaCardPanel').getByRole('row', { name: /^Gross/ }).first();
+  assert.equal(await opponentGross.getByRole('cell').first().textContent(), '—');
+  await click(b, 'Back');
   await click(a, 'Home');
   await a.getByRole('button', { name: new RegExp(`Resume Match Quota .*Match ${code}`, 'i') }).waitFor();
   await a.reload();
@@ -239,11 +252,11 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await creator.getByRole('heading', { name: 'Bet results and settlement' }).waitFor();
   await creator.getByRole('heading', { name: 'Team Overall 18 holes', exact: true }).waitFor();
   const ballSummary = creator.locator('#completedMatchResults section').filter({
-    has: creator.getByRole('heading', { name: 'Handicap 1 / 2 Ball', exact: true })
+    has: creator.getByRole('heading', { name: 'HCP 1 / 2 Ball', exact: true })
   });
   await ballSummary.getByRole('row', { name: /2 Ball Back 9/ }).waitFor();
   await ballSummary.getByText(/owes Team .*? \$16\.00 per man/).waitFor();
-  await creator.getByRole('heading', { name: 'Handicap Skins', exact: true }).waitFor();
+  await creator.getByRole('heading', { name: 'HCP Skins', exact: true }).waitFor();
   await creator.locator('#completedMatchResults').getByText('Hole-by-hole skins', { exact: true }).click();
   await creator.getByRole('columnheader', { name: 'Stroke index', exact: true }).waitFor();
   await creator.locator('#completedMatchPanel [data-card="1"]').click();
@@ -322,6 +335,26 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   await guest.getByText('Roster link copied. Paste it into a message to share it.').waitFor();
   assert.equal(await guest.evaluate(() => window.testCopiedRosterUrl), rosterLink);
 
+  await guest.getByRole('checkbox', { name: 'Paul', exact: true }).check();
+  await guest.getByRole('checkbox', { name: 'Sam', exact: true }).check();
+  await click(guest, 'Remove players');
+  const removeForm = guest.getByRole('form', { name: 'Remove players from roster' });
+  assert.ok(await removeForm.getByRole('button', { name: 'Remove selected players' }).isDisabled());
+  await removeForm.getByRole('checkbox', { name: 'Sam', exact: true }).check();
+  await removeForm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.ok(await guest.getByRole('checkbox', { name: 'Sam', exact: true }).isChecked());
+
+  await click(guest, 'Remove players');
+  await removeForm.getByRole('checkbox', { name: 'Sam', exact: true }).check();
+  await removeForm.getByRole('checkbox', { name: 'Alex', exact: true }).check();
+  await removeForm.getByRole('button', { name: 'Remove selected players' }).click();
+  await guest.getByText('2 golfers removed from the shared roster.').waitFor();
+  assert.ok(await guest.getByRole('checkbox', { name: 'Paul', exact: true }).isChecked());
+  assert.equal(await guest.getByRole('checkbox', { name: 'Sam', exact: true }).count(), 0);
+  const reducedRoster = await backend.api({ action: 'roster-read', token: rosterToken });
+  assert.equal(reducedRoster.payload.golfers.length, 8);
+  assert.ok(reducedRoster.payload.golfers.every(golfer => !['Sam', 'Alex'].includes(golfer.name)));
+
   const different = await backend.api({ action: 'roster-create' });
   assert.equal(different.status, 200);
   const otherRosterToken = different.payload.token;
@@ -397,7 +430,7 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
     await click(local, 'Add golfer');
     assert.equal(await local.getByLabel('Tee', { exact: true }).inputValue(), 'Gold');
     await local.getByLabel('Name', { exact: true }).fill(name);
-    await local.getByLabel('Handicap Index', { exact: true }).fill('8.4');
+    await local.getByLabel('HCP Index', { exact: true }).fill('8.4');
     await local.getByLabel('Tee', { exact: true }).selectOption(tee);
     await click(local, 'Save golfer');
     await local.getByRole('button', { name: `Edit ${name}`, exact: true }).waitFor();
@@ -412,19 +445,19 @@ test(`Full Quota workflow and legacy scoring in ${engine.name()}`, { timeout: 12
   };
   await createLocalRound();
   await gotoSetup(local, url);
-  await local.getByRole('row', { name: /Regular Golfer.*8.4.*Gold/ }).waitFor();
-  await local.getByRole('row', { name: /Visiting Golfer.*8.4.*Blue/ }).waitFor();
+  await local.getByRole('row', { name: /Regular Golfer.*Gold.*8.4/ }).waitFor();
+  await local.getByRole('row', { name: /Visiting Golfer.*Blue.*8.4/ }).waitFor();
   assert.equal(await local.getByRole('row', { name: /Unused Golfer/ }).count(), 0);
   assert.equal(await local.locator('[data-select]:checked').count(), 0);
   await click(local, 'Edit Regular Golfer');
-  await local.getByLabel('Handicap Index', { exact: true }).fill('9.3');
+  await local.getByLabel('HCP Index', { exact: true }).fill('9.3');
   await click(local, 'Save golfer');
   await local.getByRole('checkbox', { name: 'Regular Golfer', exact: true }).check();
   await local.getByLabel('Competition').selectOption('individual');
   await createLocalRound();
   await gotoSetup(local, url);
-  assert.equal(await local.getByRole('row', { name: /Regular Golfer.*9.3.*Gold/ }).count(), 1);
-  await local.getByRole('row', { name: /Visiting Golfer.*8.4.*Blue/ }).waitFor();
+  assert.equal(await local.getByRole('row', { name: /Regular Golfer.*Gold.*9.3/ }).count(), 1);
+  await local.getByRole('row', { name: /Visiting Golfer.*Blue.*8.4/ }).waitFor();
   await click(local, 'Edit Visiting Golfer');
   await click(local, 'Remove golfer');
   await local.getByRole('row', { name: /Visiting Golfer/ }).waitFor({ state: 'detached' });

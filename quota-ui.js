@@ -89,7 +89,7 @@ const QuotaUI = (() => {
 
   async function shareRoster() {
     const details = setupPanel.querySelector('[data-share-roster]').closest('details');
-    const message = details.querySelector('[data-share-status]');
+    const message = details.querySelector('[data-roster-status]');
     const link = new URL(location.pathname, location.origin);
     link.hash = rosterLinkPrefix + rosterToken;
     message.textContent = '';
@@ -196,7 +196,7 @@ const QuotaUI = (() => {
     const adjusted = rules.skinsHandicaps(golfers);
     return `
       <p class="help">${competitionNames[setup.competition]} · ${golfers.length} golfers</p>
-      ${table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Strokes off low', 'Quota'], golfers.map(g => [
+      ${table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Adj HCP', 'Quota'], golfers.map(g => [
         esc(g.name), rules.formatIndex(g.index), esc(g.tee), courseHandicapText(g.courseHandicap), adjusted[g.id], g.quota
       ]))}
       ${button('Edit golfers', 'data-edit-roster')}`;
@@ -218,7 +218,7 @@ const QuotaUI = (() => {
   function rosterMarkup() {
     const rows = setup.golfers.map(g => [
       `<label class="quota-roster-check"><input type="checkbox" data-select="${g.id}" ${setup.selected.has(g.id) ? 'checked' : ''}> <span>${esc(g.name)}</span></label>`,
-      rules.formatIndex(g.index), esc(g.tee), courseHandicapText(g.courseHandicap), g.quota,
+      esc(g.tee), rules.formatIndex(g.index), courseHandicapText(g.courseHandicap), g.quota,
       button('Edit', `data-roster-edit="${g.id}" aria-label="Edit ${esc(g.name)}"`)
     ]);
     return `
@@ -231,9 +231,11 @@ const QuotaUI = (() => {
       ${setup.roster ? `
         <p class="help">Anyone with your roster link can open and edit the roster.</p>
         <div class="quota-actions">${button('Share roster access', 'data-share-roster')}
-        ${button('Reload roster', 'data-roster-reload')}${button('Disconnect', 'data-roster-disconnect')}</div>
+        ${button('Update roster', 'data-roster-reload')}
+        ${button('Remove players', `data-roster-remove ${rows.length ? '' : 'disabled'}`)}</div>
         <label class="field hidden" data-roster-share-link><span>Roster link</span><input type="text" readonly></label>
-        <p class="status" data-share-status role="status"></p>` : `
+        <div data-roster-removal></div>
+        <p class="status" data-roster-status role="status"></p>` : `
         <p class="help">Create a saved roster to share golfers across devices. To use someone else’s roster, open their share link.</p>
         ${button('Create saved roster', 'data-roster-create')}
         <details class="quota-box"><summary>Have an older roster key?</summary>
@@ -242,8 +244,8 @@ const QuotaUI = (() => {
         </details>`}
       </details>
       ${rows.length ? `<h3>${setup.roster ? 'Group golfers' : 'Past golfers and new entries'}</h3>
-        <p class="help">Select today’s golfers and use Edit to check their current Handicap Index and tees.</p>
-        ${table(['Golfer', 'Index', 'Tee', 'Course HCP', 'Quota', 'Edit'], rows)}` : ''}
+        <p class="help">Select today’s golfers and use Edit to check their current HCP Index and tees.</p>
+        ${table(['Golfer', 'Tee', 'Index', 'HCP', 'Quota', 'Edit'], rows)}` : ''}
       ${setup.roster ? '' : '<p class="help">Golfers used in a Quota match are saved on this browser for next time.</p>'}
       <p class="help" data-selection-count></p>
       <div class="quota-actions">${button('Add golfer', 'data-roster-add')}${button('Review selected golfers', 'data-roster-review', true)}${button('Match options', 'data-match-options')}</div>
@@ -317,11 +319,51 @@ const QuotaUI = (() => {
       panel.querySelector('[data-share-roster]').onclick = shareRoster;
       panel.querySelector('[data-roster-reload]').onclick = event =>
         runSetup(() => connectRoster(rosterToken, true), event.currentTarget);
-      panel.querySelector('[data-roster-disconnect]').onclick = () => {
-        if (setup.busy || !window.confirm('Disconnect this device from the group roster? The saved roster will still be available from its share link.')) return;
-        applyRoster(null, '');
-      };
+      panel.querySelector('[data-roster-remove]').onclick = openRosterRemoval;
     }
+  }
+
+  function openRosterRemoval() {
+    if (setup.busy || !setup.golfers.length) return;
+    const box = setupPanel.querySelector('[data-roster-removal]');
+    const message = setupPanel.querySelector('[data-roster-status]');
+    message.textContent = '';
+    box.innerHTML = `<form class="quota-box" aria-label="Remove players from roster">
+      <p>Choose golfers to remove from the shared roster for everyone.</p>
+      ${setup.golfers.map(g => `<label class="quota-roster-check">
+        <input type="checkbox" name="removeGolfers" value="${g.id}"> ${esc(g.name)}
+      </label>`).join('')}
+      <div class="quota-actions"><button class="danger-button" type="submit" disabled>Remove selected players</button>
+        ${button('Cancel', 'data-cancel-roster-removal')}</div></form>`;
+    const form = box.querySelector('form');
+    const submit = form.querySelector('[type="submit"]');
+    form.querySelector('input').focus();
+    form.onchange = () => { submit.disabled = !form.querySelector('input:checked'); };
+    form.querySelector('[data-cancel-roster-removal]').onclick = () => {
+      if (setup.busy) return;
+      box.replaceChildren();
+      setupPanel.querySelector('[data-roster-remove]').focus();
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (setup.busy) return;
+      const ids = new Set(new FormData(form).getAll('removeGolfers'));
+      const count = ids.size;
+      if (!count || !window.confirm(`Remove ${count} ${count === 1 ? 'golfer' : 'golfers'} from the shared roster for everyone?`)) return;
+      runSetup(async () => {
+        const remaining = setup.golfers.filter(g => !ids.has(g.id));
+        try {
+          await saveGolfers(remaining, setup.selected);
+          const details = setupPanel.querySelector('details');
+          details.open = true;
+          details.querySelector('[data-roster-status]').textContent =
+            `${count} ${count === 1 ? 'golfer' : 'golfers'} removed from the shared roster.`;
+          details.querySelector('summary').focus();
+        } catch (error) {
+          message.textContent = error.message;
+        }
+      }, submit);
+    };
   }
 
   function editGolfer(player) {
@@ -330,8 +372,8 @@ const QuotaUI = (() => {
     box.innerHTML = `<form class="quota-box" data-edit-form>
       <h3>${player ? 'Edit golfer' : 'Add golfer'}</h3>
       <label class="field"><span>Name</span><input name="golferName" required maxlength="40" value="${esc(player?.name || '')}"></label>
-      <label class="field"><span>Handicap Index</span><input name="golferIndex" required placeholder="8.4 or +2.1" value="${player ? rules.formatIndex(player.index) : ''}"></label>
-      <p class="help">Enter a plus Handicap Index with a leading +, such as +2.1.</p>
+      <label class="field"><span>HCP Index</span><input name="golferIndex" required placeholder="8.4 or +2.1" value="${player ? rules.formatIndex(player.index) : ''}"></label>
+      <p class="help">Enter a plus HCP Index with a leading +, such as +2.1.</p>
       <label class="field"><span>Tee</span><select name="golferTee" aria-label="Tee">${Object.keys(rules.course.tees).map(tee =>
         `<option ${tee === (player?.tee || 'Gold') ? 'selected' : ''}>${tee}</option>`).join('')}</select></label>
       <p class="help" data-golfer-preview aria-live="polite"></p>
@@ -347,8 +389,8 @@ const QuotaUI = (() => {
       const label = form.querySelector('[data-golfer-preview]');
       try {
         const g = read();
-        label.textContent = `Course handicap ${courseHandicapText(g.courseHandicap)} · Quota ${g.quota}`;
-      } catch { label.textContent = 'Enter an Index to calculate the course handicap and quota.'; }
+        label.textContent = `Course HCP ${courseHandicapText(g.courseHandicap)} · Quota ${g.quota}`;
+      } catch { label.textContent = 'Enter an Index to calculate the course HCP and quota.'; }
     };
     form.oninput = preview;
     preview();
@@ -404,8 +446,8 @@ const QuotaUI = (() => {
         `<label class="field"><span>Players per team</span><select aria-label="Players per team" data-quota-size>${sizes.map(s =>
           `<option ${s === setup.teamSize ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`}
       <section class="quota-box">
-        <label><input type="checkbox" data-skins-enabled ${setup.skinsEnabled && golfers.length > 1 ? 'checked' : ''} ${golfers.length < 2 ? 'disabled' : ''}> Handicap Skins</label>
-        <p class="help">${golfers.length > 1 ? 'Individual skins across all groups, using net scores.' : 'Handicap Skins needs at least two golfers.'}</p>
+        <label><input type="checkbox" data-skins-enabled ${setup.skinsEnabled && golfers.length > 1 ? 'checked' : ''} ${golfers.length < 2 ? 'disabled' : ''}> HCP Skins</label>
+        <p class="help">${golfers.length > 1 ? 'Individual skins across all groups, using net scores.' : 'HCP Skins needs at least two golfers.'}</p>
         ${setup.skinsEnabled && golfers.length > 1 ? skinsSetupMarkup(golfers) : ''}
       </section>
       <section class="quota-box">
@@ -417,7 +459,7 @@ const QuotaUI = (() => {
           </select>
         </label>
         <p class="help">${sizes.some(size => size >= 4)
-          ? 'Uses full Course Handicap. Choosing a Ball match sets the team size.'
+          ? 'Uses full Course HCP. Choosing a Ball match sets the team size.'
           : 'Select enough golfers to make equal teams of four for 1 / 2 Ball or five for 1 / 2+3 Ball.'}</p>
         ${setup.ballFormat ? ballStakeMarkup(setup.ballFormat, golfers.length / ballTeamSizes[setup.ballFormat]) : ''}
       </section>
@@ -430,7 +472,7 @@ const QuotaUI = (() => {
           <p>${team.map((g, band) => esc(`${individual ? '' : String.fromCharCode(65 + band) + ' · '}${g.name} · HCP ${courseHandicapText(g.courseHandicap)} · Quota ${g.quota}`)).join('<br>')}</p></div>
           <strong>HCP ${courseHandicapText(rules.totalHandicap(team))} · Quota ${team.reduce((sum, g) => sum + g.quota, 0)}</strong>
           ${individual ? `<label class="field"><span>Scoring group ${i + 1}</span></label>` : ''}</article>`).join('')}</div>
-        ${individual ? '' : `<p class="help">Handicap spread ${Math.max(...groups.map(rules.totalHandicap)) - Math.min(...groups.map(rules.totalHandicap))} strokes</p>`}
+        ${individual ? '' : `<p class="help">HCP spread ${Math.max(...groups.map(rules.totalHandicap)) - Math.min(...groups.map(rules.totalHandicap))} strokes</p>`}
         ${groups.length > 1 ? `<form class="quota-box" data-swap-form><h3>Swap golfers between groups</h3><div class="quota-actions">
           <label class="field"><span>First golfer</span><select name="first" aria-label="First golfer">${optionText}</select></label>
           <label class="field"><span>Second golfer</span><select name="second" aria-label="Second golfer">${optionText}</select></label>
@@ -660,7 +702,8 @@ const QuotaUI = (() => {
 
   function renderStandings(container, state, complete) {
     const config = state.match.quota;
-    const data = rules.results(config, state.teams);
+    const scoreTeams = sharedScoredTeams(state);
+    const data = rules.results(config, scoreTeams);
     const render = () => {
       const skinsHolesOpen = container.querySelector('[data-skins-holes]')?.open;
       container.innerHTML = rules.competitions[config.competition].map(kind => {
@@ -671,7 +714,7 @@ const QuotaUI = (() => {
         return `<section class="quota-section"><div class="quota-actions quota-standings-head"><h3>${title}</h3>
           <label>Rank by <select data-quota-sort="${kind}">${Object.entries(rules.segments).map(([key, value]) =>
             `<option value="${key}" ${sort === key ? 'selected' : ''}>${value.label}</option>`).join('')}</select></label></div>
-          ${complete ? '' : `<p class="help">Results use holes completed by every ${kind === 'team' ? 'team' : 'golfer'}.
+          ${complete ? '' : `<p class="help">Scores and results appear after every group finishes the hole.
             The quota is prorated for those holes. Common holes: ${common.front.length} front · ${common.back.length} back · ${common.overall.length} overall.</p>`}
           ${table([kind === 'team' ? 'Team' : 'Golfer', `${segment.label} quota`, 'Points earned',
             'Holes scored', 'Front 9', 'Back 9', 'Overall'], rows.map(({ entry, segments }) => {
@@ -683,7 +726,7 @@ const QuotaUI = (() => {
           }))}
         </section>`;
       }).join('') + (config.skins ? skinsStandingsMarkup(config, data.individual, complete, skinsHolesOpen) : '')
-        + (config.ball ? ballStandingsMarkup(config, state.teams, complete) : '')
+        + (config.ball ? ballStandingsMarkup(config, scoreTeams, complete) : '')
         + (complete ? settlementMarkup(config, data) : '');
       container.querySelectorAll('[data-quota-sort]').forEach(control => {
         control.onchange = () => {
@@ -734,14 +777,14 @@ const QuotaUI = (() => {
           ${complete ? `<p><strong>${settlement}</strong></p>` : ''}</article>`);
       }
     }
-    return `<section class="quota-section"><h3>Handicap ${gameDisplayName(format)}</h3>
-      <p class="help">Full Course Handicap · ${money(stakes)} per bet, per player</p>${matches.join('')}</section>`;
+    return `<section class="quota-section"><h3>HCP ${gameDisplayName(format)}</h3>
+      <p class="help">Full Course HCP · ${money(stakes)} per bet, per player</p>${matches.join('')}</section>`;
   }
 
   function skinsStandingsMarkup(config, players, complete, holesOpen) {
     const { handicaps, totals, holes, carried } = rules.skinsResults(config.skins, config.course.strokeIndexes, players);
     const leaders = [...players].sort((a, b) => totals[b.id] - totals[a.id] || a.name.localeCompare(b.name));
-    return `<section class="quota-section"><h3>Handicap Skins</h3>
+    return `<section class="quota-section"><h3>HCP Skins</h3>
       <p class="help">${config.skins.ties === 'carry' ? 'Tied holes carry to the next outright winner.' : 'Tied holes award no skin.'}
         ${complete ? '' : 'A hole needs a score from every golfer.'}</p>
       ${table(['Golfer', 'Skins strokes', 'Skins won'], leaders.map(player =>
@@ -875,11 +918,19 @@ const QuotaUI = (() => {
     entryPanel.querySelector(`[data-quota-player="${index}"] ${selector}`)?.focus({ preventScroll: true });
   }
 
+  function golferCardMeta(player, offLow) {
+    return `<div class="quota-golfer-meta help">
+      <span>${esc(player.tee)}</span><span>Index ${rules.formatIndex(player.index)}</span>
+      <span>HCP ${courseHandicapText(player.courseHandicap)}</span>
+      <span title="Strokes off the lowest Course HCP">Adj HCP ${offLow}</span>
+    </div>`;
+  }
+
   function renderEntry() {
     const draft = roundDraft;
     const config = draft.match.quota;
     const par = config.course.pars[draft.hole];
-    const skinsHandicaps = config.skins ? rules.skinsHandicaps(config.teams.flat()) : null;
+    const strokesOffLow = rules.skinsHandicaps(config.teams.flat());
     const entered = draft.scores.reduce((sum, row) => sum + row.filter(v => v !== null).length, 0);
     const complete = entered === draft.scores.length * 18;
     const holePoints = draft.scores.map(row => rules.scorePoints(row[draft.hole], par));
@@ -898,12 +949,13 @@ const QuotaUI = (() => {
           const current = draft.scores[index][draft.hole];
           const player = config.teams[draft.team.slotNumber - 1][index];
           const strokeIndex = config.course.strokeIndexes?.[draft.hole];
-          const skinsStrokes = skinsHandicaps ? rules.strokesOnHole(skinsHandicaps[player.id], strokeIndex) : 0;
+          const skinsStrokes = config.skins ? rules.strokesOnHole(strokesOffLow[player.id], strokeIndex) : 0;
           const ballStrokes = config.ball ? rules.strokesOnHole(player.courseHandicap, strokeIndex) : 0;
           return `<article class="quota-player" data-quota-player="${index}">
             <div class="quota-player-head"><strong>${esc(name)}</strong>
               <span>${current === null ? '— pts' : `${current} strokes · ${holePoints[index]} pts`}</span></div>
-            ${skinsHandicaps ? `<div class="help"><small>Skins strokes: ${skinsStrokes} · Net: ${current === null ? '—' : current - skinsStrokes}</small></div>` : ''}
+            ${golferCardMeta(player, strokesOffLow[player.id])}
+            ${config.skins ? `<div class="help"><small>Skins strokes: ${skinsStrokes} · Net: ${current === null ? '—' : current - skinsStrokes}</small></div>` : ''}
             ${config.ball ? `<div class="help"><small>Ball strokes: ${ballStrokes} · Net: ${current === null ? '—' : current - ballStrokes}</small></div>` : ''}
             <div class="quota-score-buttons">${Array.from({ length: 9 }, (_, i) => i + 1).map(gross =>
               button(gross, `data-gross="${gross}" aria-label="${esc(name)} score ${gross}" aria-pressed="${current === gross}"`, current === gross)).join('')}
@@ -982,13 +1034,14 @@ const QuotaUI = (() => {
 
   function showCard(match, team, reviewing) {
     const group = match.quota.teams[team.slotNumber - 1];
+    const strokesOffLow = rules.skinsHandicaps(match.quota.teams.flat());
     const data = rules.results({ ...match.quota, teams: [group] }, [{ ...team, slotNumber: 1 }]);
     const complete = data.individual.every(p => !p.points.includes(null));
     cardPanel.innerHTML = `<div class="review-head"><div><p class="eyebrow">Match ${match.code} · Quota</p>
       <h2>${esc(groupName(team))} scorecards</h2></div>
       ${button(reviewing ? 'Edit scores' : 'Back', 'data-card-back')}</div>
       ${data.individual.map(p => `<section class="quota-section"><h3>${esc(p.name)}</h3>
-        <p class="help">${esc(p.tee)} tees · Index ${rules.formatIndex(p.index)} · Course handicap ${courseHandicapText(p.courseHandicap)}</p>
+        ${golferCardMeta(p, strokesOffLow[p.id])}
         ${table(['Segment', 'Gross', 'Quota', 'Points', 'Result'], Object.entries(rules.segments).map(([segment, value]) => {
           const result = rules.segmentResult(p, segment);
           const done = result.completed === value.holes.length;
